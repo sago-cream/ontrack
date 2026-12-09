@@ -307,8 +307,6 @@ h2 {
 }
 .train.cancelled .clock {
     color: var(--muted-foreground);
-    text-decoration: line-through;
-    text-decoration-thickness: 1px;
 }
 .service-badge {
     font-size: 12px;

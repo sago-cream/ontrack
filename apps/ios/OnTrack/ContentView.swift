@@ -1665,9 +1665,9 @@ private struct TrainCard: View {
             TimeColumn(
                 time: train.departureTime,
                 adjustedTime: isDelayed ? TrainDisplay.adjustedTime(train.departureTime, delay: train.delay) : nil,
-                alignment: .leading
+                alignment: .leading,
+                isCancelled: train.isCancelled
             )
-            .strikethrough(train.isCancelled)
 
             TripSeparator(
                 duration: train.isCancelled ? AppText.cancelled : TrainDisplay.tripDuration(
@@ -1680,9 +1680,9 @@ private struct TrainCard: View {
             TimeColumn(
                 time: train.arrivalTime,
                 adjustedTime: isDelayed ? TrainDisplay.adjustedTime(train.arrivalTime, delay: train.delay) : nil,
-                alignment: .trailing
+                alignment: .trailing,
+                isCancelled: train.isCancelled
             )
-            .strikethrough(train.isCancelled)
         }
     }
 
@@ -1762,12 +1762,13 @@ private struct TimeColumn: View {
     let time: String
     let adjustedTime: String?
     let alignment: Alignment
+    var isCancelled = false
 
     var body: some View {
         ZStack {
             Text(time)
                 .font(OnTrackFont.time)
-                .foregroundStyle(OnTrackTheme.text)
+                .foregroundStyle(isCancelled ? OnTrackTheme.dimText : OnTrackTheme.text)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)

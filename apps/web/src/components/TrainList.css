@@ -284,7 +284,6 @@
 .train-card-cancelled .train-card-departure-time,
 .train-card-cancelled .train-card-arrival-time {
     color: var(--color-text-dim);
-    text-decoration: line-through;
 }
 .train-card-cancelled .train-card-separator {
     justify-content: center;
