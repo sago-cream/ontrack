@@ -1591,63 +1591,73 @@ private struct TrainCard: View {
     let onSelect: () -> Void
 
     private var isDelayed: Bool {
-        (train.delay ?? 0) > 0
+        !train.isCancelled && (train.delay ?? 0) > 0
     }
 
     var body: some View {
-        Button(action: onSelect) {
-            VStack(spacing: TrainPanelLayout.rowGap) {
-                HStack(spacing: OnTrackTheme.space2) {
-                    timeCluster
-
-                    Spacer(minLength: OnTrackTheme.space2)
-
-                    Text(TrainDisplay.price(train.price) ?? "")
-                        .font(OnTrackFont.caption)
-                        .foregroundStyle(OnTrackTheme.dimText)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .frame(
-                            width: TrainPanelLayout.detailColumnWidth,
-                            alignment: .trailing
-                        )
-                }
-                .frame(height: TrainPanelLayout.topRowHeight)
-
-                HStack(spacing: OnTrackTheme.space2) {
-                    trainIdentifier
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Text(TrainDisplay.tripLine(train.tripLine) ?? "")
-                        .frame(
-                            width: TrainPanelLayout.detailColumnWidth,
-                            alignment: .trailing
-                        )
-                }
-                .font(OnTrackFont.metadata.weight(.medium))
-                .foregroundStyle(OnTrackTheme.dimText)
-                .monospacedDigit()
-                .lineLimit(1)
-                .frame(height: TrainPanelLayout.bottomRowHeight)
-            }
-            .padding(.horizontal, TrainPanelLayout.cardHorizontalInset)
-            .padding(.vertical, TrainPanelLayout.cardVerticalInset)
-            .frame(maxWidth: .infinity)
-            .frame(height: TrainPanelLayout.trainCardHeight)
-            .background(
-                isSelected ? OnTrackTheme.primarySubtle : OnTrackTheme.panel,
-                in: RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel))
-            .overlay {
-                RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel)
-                    .strokeBorder(OnTrackTheme.border, lineWidth: 1)
+        Group {
+            if train.isCancelled {
+                cardContent
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(accessibilityLabel)
+            } else {
+                Button(action: onSelect) { cardContent }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(accessibilityLabel)
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    private var cardContent: some View {
+        VStack(spacing: TrainPanelLayout.rowGap) {
+            HStack(spacing: OnTrackTheme.space2) {
+                timeCluster
+
+                Spacer(minLength: OnTrackTheme.space2)
+
+                Text(TrainDisplay.price(train.price) ?? "")
+                    .font(OnTrackFont.caption)
+                    .foregroundStyle(OnTrackTheme.dimText)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .frame(
+                        width: TrainPanelLayout.detailColumnWidth,
+                        alignment: .trailing
+                    )
+            }
+            .frame(height: TrainPanelLayout.topRowHeight)
+
+            HStack(spacing: OnTrackTheme.space2) {
+                trainIdentifier
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(TrainDisplay.tripLine(train.tripLine) ?? "")
+                    .frame(
+                        width: TrainPanelLayout.detailColumnWidth,
+                        alignment: .trailing
+                    )
+            }
+            .font(OnTrackFont.metadata.weight(.medium))
+            .foregroundStyle(OnTrackTheme.dimText)
+            .monospacedDigit()
+            .lineLimit(1)
+            .frame(height: TrainPanelLayout.bottomRowHeight)
+        }
+        .padding(.horizontal, TrainPanelLayout.cardHorizontalInset)
+        .padding(.vertical, TrainPanelLayout.cardVerticalInset)
+        .frame(maxWidth: .infinity)
+        .frame(height: TrainPanelLayout.trainCardHeight)
+        .background(
+            isSelected ? OnTrackTheme.primarySubtle : OnTrackTheme.panel,
+            in: RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel))
+        .overlay {
+            RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel)
+                .strokeBorder(OnTrackTheme.border, lineWidth: 1)
+        }
     }
 
     private var timeCluster: some View {
@@ -1657,12 +1667,14 @@ private struct TrainCard: View {
                 adjustedTime: isDelayed ? TrainDisplay.adjustedTime(train.departureTime, delay: train.delay) : nil,
                 alignment: .leading
             )
+            .strikethrough(train.isCancelled)
 
             TripSeparator(
-                duration: TrainDisplay.tripDuration(
+                duration: train.isCancelled ? AppText.cancelled : TrainDisplay.tripDuration(
                     departure: train.departureTime,
                     arrival: train.arrivalTime
-                )
+                ),
+                isCancelled: train.isCancelled
             )
 
             TimeColumn(
@@ -1670,6 +1682,7 @@ private struct TrainCard: View {
                 adjustedTime: isDelayed ? TrainDisplay.adjustedTime(train.arrivalTime, delay: train.delay) : nil,
                 alignment: .trailing
             )
+            .strikethrough(train.isCancelled)
         }
     }
 
@@ -1695,7 +1708,10 @@ private struct TrainCard: View {
     }
 
     private var accessibilityLabel: String {
-        AppText.trainAccessibilityLabel(
+        if train.isCancelled {
+            return "\(TrainDisplay.trainType(train.trainType)) \(train.trainNo), \(train.departureTime)–\(train.arrivalTime), \(AppText.cancelled)"
+        }
+        return AppText.trainAccessibilityLabel(
             type: TrainDisplay.trainType(train.trainType),
             number: train.trainNo,
             departure: train.departureTime,
@@ -1713,20 +1729,23 @@ private struct TripSeparator: View {
     private static let minimumLineWidth: CGFloat = 4
 
     let duration: String
+    var isCancelled = false
 
     var body: some View {
         HStack(spacing: OnTrackTheme.space1) {
-            separatorLine
+            if !isCancelled { separatorLine }
 
             Text(duration)
                 .font(OnTrackFont.caption)
-                .foregroundStyle(OnTrackTheme.dimText)
+                .foregroundStyle(isCancelled ? OnTrackTheme.text : OnTrackTheme.dimText)
+                .fontWeight(isCancelled ? .semibold : .regular)
                 .monospacedDigit()
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+                .fixedSize(horizontal: !isCancelled, vertical: false)
+                .minimumScaleFactor(0.85)
                 .layoutPriority(1)
 
-            separatorLine
+            if !isCancelled { separatorLine }
         }
         .frame(width: TrainPanelLayout.tripSeparatorWidth)
     }

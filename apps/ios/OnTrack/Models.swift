@@ -103,8 +103,12 @@ struct TrainInfo: Decodable, Identifiable {
     var suspension: String? = nil
     var suspendedStations: [String]? = nil
 
+    var isCancelled: Bool {
+        status == .cancelled || ["full", "origin-stop", "destination-stop"].contains(suspension ?? "")
+    }
+
     var canBoard: Bool {
-        status != .cancelled && !["full", "origin-stop", "destination-stop"].contains(suspension ?? "") &&
+        !isCancelled &&
             Self.isClock(departureTime) && Self.isClock(arrivalTime)
     }
 
@@ -313,12 +317,12 @@ enum TrainDisplay {
         let comparisonMinutes: (TrainInfo) -> Int = { train in
             switch timeMode {
             case .now, .departure, .lastTrain:
-                timeToMinutes(train.departureTime) + (train.delay ?? 0)
+                timeToMinutes(train.departureTime) + (train.canBoard ? (train.delay ?? 0) : 0)
             case .arrival:
                 timeToMinutes(train.arrivalTime)
             }
         }
-        let orderedTrains = trains.filter(\.canBoard).enumerated()
+        let orderedTrains = trains.filter { $0.canBoard || $0.isCancelled }.enumerated()
             .sorted { lhs, rhs in
                 let lhsMinutes = comparisonMinutes(lhs.element)
                 let rhsMinutes = comparisonMinutes(rhs.element)
@@ -326,41 +330,44 @@ enum TrainDisplay {
             }
             .map(\.element)
 
+        func result(_ window: [TrainInfo], candidates: [TrainInfo], preferLast: Bool = false) -> DisplaySchedule {
+            let eligible = window.filter(\.canBoard)
+            let fallback = candidates.filter(\.canBoard)
+            let recommended = preferLast ? (eligible.last ?? fallback.last) : (eligible.first ?? fallback.first)
+            var visible = window
+            if let recommended, !window.contains(where: { $0.id == recommended.id }) {
+                visible = (window + [recommended]).sorted { comparisonMinutes($0) < comparisonMinutes($1) }
+            }
+            return DisplaySchedule(trains: visible, recommendedTrain: recommended)
+        }
+
         if timeMode == .arrival {
             let latestArrivalIndex = orderedTrains.lastIndex {
                 comparisonMinutes($0) <= targetMinutes
             }
             guard let latestArrivalIndex else {
                 let displayTrains = Array(orderedTrains.prefix(3))
-                return DisplaySchedule(
-                    trains: displayTrains,
-                    recommendedTrain: displayTrains.first
-                )
+                return result(displayTrains, candidates: orderedTrains)
             }
             let start = max(orderedTrains.startIndex, latestArrivalIndex - 2)
             let displayTrains = Array(orderedTrains[start...latestArrivalIndex])
 
-            return DisplaySchedule(
-                trains: displayTrains,
-                recommendedTrain: displayTrains.last
-            )
+            return result(displayTrains, candidates: Array(orderedTrains[...latestArrivalIndex]), preferLast: true)
         }
         let nextCatchableIndex = orderedTrains.firstIndex {
-            timeToMinutes($0.departureTime) + ($0.delay ?? 0) >= targetMinutes
+            let minutes = comparisonMinutes($0)
+            return minutes >= targetMinutes || (timeMode != .lastTrain && $0.isCancelled && minutes >= targetMinutes - 15)
         }
 
         guard let nextCatchableIndex else {
             let displayTrains = Array(orderedTrains.suffix(3))
-            return DisplaySchedule(trains: displayTrains, recommendedTrain: displayTrains.last)
+            return result(displayTrains, candidates: orderedTrains, preferLast: true)
         }
 
         let end = min(orderedTrains.count, nextCatchableIndex + 3)
         let displayTrains = Array(orderedTrains[nextCatchableIndex..<end])
 
-        return DisplaySchedule(
-            trains: displayTrains,
-            recommendedTrain: displayTrains.first
-        )
+        return result(displayTrains, candidates: Array(orderedTrains[nextCatchableIndex...]))
     }
 
     private static func tripMinutes(departure: String, arrival: String) -> Int {
@@ -672,6 +679,7 @@ enum AppText {
     static var lastTrain: String { isZh ? "末班" : "Last" }
     static var queryTodayLastTrain: String { isZh ? "查詢今日末班車" : "Find today's last train" }
     static var chooseRoute: String { isZh ? "選擇路線" : "Choose a route" }
+    static var cancelled: String { isZh ? "停駛" : "Cancelled" }
     static var noTrainsAvailable: String { isZh ? "查無可搭乘班次" : "No trains available" }
     static var origin: String { isZh ? "出發站" : "Origin" }
     static var destination: String { isZh ? "抵達站" : "Destination" }

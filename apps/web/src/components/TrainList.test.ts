@@ -120,18 +120,19 @@ describe('suspended train selection', () => {
         suspension: 'full' as const,
     };
     const running = train('126', '09:54', '11:10');
-    test('hides cancelled trains and recommends the next boardable train', () => {
+    test('keeps recently cancelled trains visible and recommends the next boardable train', () => {
         const state = buildDisplayState(
             [cancelled, running],
             '09:41',
             'departure'
         );
         expect(state.displayTrains.map((train) => train.trainNo)).toEqual([
+            '125',
             '126',
         ]);
         expect(state.recommendedTrain?.trainNo).toBe('126');
     });
-    test('all unavailable leaves an empty list and no recommendation in every mode', () => {
+    test('all cancelled keeps the notice rows with no recommendation in every mode', () => {
         for (const mode of [
             'now',
             'departure',
@@ -139,11 +140,11 @@ describe('suspended train selection', () => {
             'lastTrain',
         ] as const) {
             const state = buildDisplayState([cancelled], '09:41', mode);
-            expect(state.displayTrains).toEqual([]);
+            expect(state.displayTrains).toEqual([cancelled]);
             expect(state.recommendedTrain).toBeNull();
         }
     });
-    test('filters unavailable journeys before filling the three-row window in every mode', () => {
+    test('keeps cancelled rows and includes a running alternative when the first three are cancelled', () => {
         const usable = [
             running,
             train('127', '10:10', '11:20'),
@@ -167,7 +168,20 @@ describe('suspended train selection', () => {
                 mode === 'arrival' ? '12:00' : '09:41',
                 mode
             );
-            expect(state.displayTrains).toEqual(usable);
+            expect(state.displayTrains.some((t) => t.trainNo === '121')).toBe(
+                false
+            );
+            expect(state.displayTrains).toContain(running);
+            expect(
+                state.displayTrains.every((t) => t.departureTime !== '--:--')
+            ).toBe(true);
+            if (mode === 'now' || mode === 'departure')
+                expect(state.displayTrains.map((t) => t.trainNo)).toEqual([
+                    '125',
+                    '124',
+                    '122',
+                    '126',
+                ]);
             expect(state.recommendedTrain?.trainNo).toBe(
                 mode === 'arrival' ? '128' : '126'
             );

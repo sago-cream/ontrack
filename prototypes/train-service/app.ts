@@ -148,19 +148,17 @@ function render() {
         rows
             .map((row, i) => {
                 const state = states[i];
-                if (proposed && !state.recommend) return '';
                 const blocked =
                     proposed && (!state.recommend || alerts.length > 0);
-                const serviceStateVisible = proposed && state.kind !== 'normal';
+                const serviceStateVisible =
+                    proposed && state.kind === 'cancelled';
                 const delayed = row.delay > 0 && !serviceStateVisible;
                 const clock = (time: string) =>
                     `<span class="clock">${delayed ? `<small>${adjusted(time, row.delay)}</small>` : ''}${time}</span>`;
-                const side = serviceStateVisible
-                    ? `<span class="service-badge">${statusLabel(state)}${icon('chevron')}</span>`
-                    : `NT$${row.price}`;
-                const label = `${english ? row.typeEn : row.type} ${row.no}, ${row.departure}–${row.arrival}${serviceStateVisible ? `, ${statusLabel(state)}, ${text('查看詳情', 'view details')}` : blocked ? `, ${text('查看營運公告', 'view service advisory')}` : ''}`;
-                return `<button type="button" class="train ${proposed ? state.kind : ''}" data-index="${i}" aria-label="${escape(label)}" ${blocked ? 'aria-haspopup="dialog"' : `aria-pressed="${selected === row.no}"`}>
-            <span class="train-times">${clock(row.departure)}<span class="duration">${i === 2 ? '1h18m' : '1h16m'}</span>${clock(row.arrival)}</span>
+                const side = `NT$${row.price}`;
+                const label = `${english ? row.typeEn : row.type} ${row.no}, ${row.departure}–${row.arrival}${serviceStateVisible ? `, ${statusLabel(state)}, ${text('無法搭乘', 'not available for boarding')}` : blocked ? `, ${text('查看營運公告', 'view service advisory')}` : ''}`;
+                return `<button type="button" class="train ${proposed ? state.kind : ''}" data-index="${i}" aria-label="${escape(label)}" ${serviceStateVisible ? 'disabled' : blocked ? 'aria-haspopup="dialog"' : `aria-pressed="${selected === row.no}"`}>
+            <span class="train-times">${clock(row.departure)}<span class="duration">${serviceStateVisible ? statusLabel(state) : i === 2 ? '1h18m' : '1h16m'}</span>${clock(row.arrival)}</span>
             <span class="train-side">${side}</span><span class="train-id"><span class="${row.type === '自強' ? 'express' : ''}">${english ? row.typeEn : row.type}</span> ${row.no}</span><span class="train-line">${english ? row.lineEn : row.line}</span>
         </button>`;
             })
@@ -171,8 +169,7 @@ function render() {
         .forEach((button) => {
             button.onclick = () => {
                 const index = Number(button.dataset.index);
-                if (proposed && !states[index].recommend)
-                    return showDetail(index);
+                if (proposed && !states[index].recommend) return;
                 if (proposed && alerts.length > 0) return showDetail(null);
                 selected = rows[index].no;
                 render();

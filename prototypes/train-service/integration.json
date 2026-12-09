@@ -2,7 +2,7 @@
     "verifiedAt": "2026-11-15",
     "source": "https://tdx.transportdata.tw/webapi/File/Swagger/V3/5fa88b0c-120b-43f1-b188-c379ddb2593d",
     "baseRevision": "6a6a4705e2f24b0277c3757f304c10e880ced558",
-    "scope": "Confirmed journey cancellation filtering on Web, native iOS and widgets, with a research prototype and fetch probe.",
+    "scope": "Inline confirmed cancellation status on Web and native iOS, with eligible journey selection, widgets, research prototype and fetch probe.",
     "run": {
         "build": "bun prototypes/train-service/build.ts",
         "test": "bun test prototypes/train-service/service.test.ts",
@@ -198,7 +198,7 @@
     "implemented": [
         "TDX train/stop suspension flags projected independently from live delays",
         "Suspended stop names retained through OD slicing; derived routes rebuilt after daily source changes with source fetch age preserved",
-        "Web and native iOS lists show only boardable journeys, excluding only confirmed whole-train or selected-endpoint cancellations, with next-available selection and the existing empty state",
+        "Web and native iOS keep confirmed cancellations visible, show status in the existing duration slot, and select the next running train without a details interaction",
         "Arrival sharing and widget guards for confirmed journey cancellations; absent live data and unconfirmed flags remain eligible",
         "Debug-only matched showcase scenarios for both clients"
     ],

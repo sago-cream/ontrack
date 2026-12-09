@@ -65,7 +65,7 @@ enum WidgetSnapshotProjectionTests {
         let running = train(number: "126", departure: "09:54", arrival: "11:10", delay: 0, status: .onTime)
         for mode in [TimeMode.now, .departure, .arrival, .lastTrain] {
             let display = TrainDisplay.displaySchedule(trains: [cancelled], targetTime: "09:41", timeMode: mode)
-            expect(display.trains.isEmpty && display.recommendedTrain == nil, "confirmed cancellation cannot appear or be recommended")
+            expect(display.trains.map(\.trainNo) == ["125"] && display.recommendedTrain == nil, "cancelled rows stay visible without becoming recommendations")
         }
         for flag in ["full", "origin-stop", "destination-stop"] {
             var confirmed = running
@@ -73,8 +73,14 @@ enum WidgetSnapshotProjectionTests {
             expect(!confirmed.canBoard, "explicit journey cancellation must be excluded even without a cancelled status")
         }
         let display = TrainDisplay.displaySchedule(trains: [cancelled, running], targetTime: "09:41", timeMode: .departure)
-        expect(display.trains.map(\.trainNo) == ["126"], "confirmed cancellation does not take a visible row")
+        expect(display.trains.map(\.trainNo) == ["125", "126"], "recent cancellation remains visible beside the next running train")
         expect(project(source: .selected(primary: cancelled, cards: [cancelled]), projectedAt: fetchedAt) == nil, "confirmed cancellation cannot create a widget")
+        var second = cancelled
+        second.suspension = "origin-stop"
+        var third = cancelled
+        third.suspension = "destination-stop"
+        let blockedWindow = TrainDisplay.displaySchedule(trains: [cancelled, second, third, running], targetTime: "09:41", timeMode: .departure)
+        expect(blockedWindow.trains.count == 4 && blockedWindow.recommendedTrain?.trainNo == "126", "a running alternative remains reachable after three cancellation notices")
 
         var unknown = train(number: "1273", departure: "21:50", arrival: "23:33", delay: 0, status: .unknown)
         var partial = train(number: "157", departure: "21:55", arrival: "23:14", delay: 0, status: .unknown)
