@@ -21,6 +21,7 @@ import {
     Play,
     promotePlay,
     submitApple,
+    testflight,
     uploadPlay,
     type Resource,
 } from './stores';
@@ -200,17 +201,89 @@ describe('store authentication and allocation', () => {
     });
 });
 describe('store delivery uses the tested build', () => {
-    test('App Review submission attaches the exact build and localized notes before submitting', async () => {
-        const writes: {
-            path: string;
-            body: Record<string, unknown> | undefined;
-        }[] = [];
+    test.each([{ locales: ['zh-Hant'] }, { locales: ['en-US', 'zh-Hant'] }])(
+        'App Review uses the exact build and notes for existing listing locales %j',
+        async ({ locales }) => {
+            const writes: {
+                path: string;
+                body: Record<string, unknown> | undefined;
+            }[] = [];
+            const api = new Apple(
+                () => 'fixture',
+                fake((url, method, body) => {
+                    if (method !== 'GET')
+                        writes.push({ path: url.pathname, body });
+                    if (url.pathname.endsWith('/relationships/build'))
+                        return response({ data: null });
+                    if (url.pathname.endsWith('/appStoreVersions'))
+                        return response({
+                            data: [
+                                {
+                                    id: 'release',
+                                    type: 'appStoreVersions',
+                                    attributes: {
+                                        appStoreState: 'PREPARE_FOR_SUBMISSION',
+                                    },
+                                },
+                            ],
+                        });
+                    if (url.pathname.endsWith('/appStoreVersionLocalizations'))
+                        return response({
+                            data: locales.map((locale) => ({
+                                id: locale,
+                                type: 'appStoreVersionLocalizations',
+                                attributes: { locale },
+                            })),
+                        });
+                    if (
+                        url.pathname === '/v1/reviewSubmissions' &&
+                        method === 'POST'
+                    )
+                        return response({
+                            data: {
+                                id: 'review',
+                                type: 'reviewSubmissions',
+                                attributes: {},
+                            },
+                        });
+                    return response({ data: [] });
+                })
+            );
+            const build = {
+                id: 'tested-build',
+                type: 'builds',
+                attributes: {},
+            } as Resource;
+            await submitApple(api, build, '0.5.3', {
+                'en-US': 'New behavior',
+                'zh-TW': '新功能',
+            });
+            expect(
+                writes.find((w) => w.path.endsWith('/relationships/build'))
+                    ?.body
+            ).toEqual({ data: { type: 'builds', id: 'tested-build' } });
+            expect(writes.at(-1)?.body).toEqual({
+                data: {
+                    type: 'reviewSubmissions',
+                    id: 'review',
+                    attributes: { submitted: true },
+                },
+            });
+            expect(JSON.stringify(writes)).toContain('新功能');
+            expect(
+                writes.filter((w) =>
+                    w.path.includes('/appStoreVersionLocalizations/')
+                )
+            ).toHaveLength(locales.length);
+            expect(JSON.stringify(writes)).not.toContain('zh-TW');
+        }
+    );
+    test('App Review stops before writes when an existing listing has no reviewed translation', async () => {
+        const writes: string[] = [];
         const api = new Apple(
             () => 'fixture',
-            fake((url, method, body) => {
-                if (method !== 'GET') writes.push({ path: url.pathname, body });
-                if (url.pathname.endsWith('/relationships/build'))
-                    return response({ data: null });
+            fake((url, method) => {
+                if (method !== 'GET') writes.push(url.pathname);
                 if (url.pathname.endsWith('/appStoreVersions'))
                     return response({
                         data: [
@@ -223,48 +296,66 @@ describe('store delivery uses the tested build', () => {
                             },
                         ],
                     });
+                if (url.pathname.endsWith('/relationships/build'))
+                    return response({ data: null });
                 if (url.pathname.endsWith('/appStoreVersionLocalizations'))
                     return response({
-                        data: config.locales.map((locale) => ({
-                            id: locale,
-                            type: 'appStoreVersionLocalizations',
-                            attributes: { locale },
-                        })),
+                        data: [
+                            {
+                                id: 'french',
+                                type: 'appStoreVersionLocalizations',
+                                attributes: { locale: 'fr-FR' },
+                            },
+                        ],
                     });
-                if (
-                    url.pathname === '/v1/reviewSubmissions' &&
-                    method === 'POST'
-                )
+                return response({ data: [] });
+            })
+        );
+        await expect(
+            submitApple(
+                api,
+                { id: 'tested', type: 'builds', attributes: {} },
+                '0.5.3',
+                { 'en-US': 'Reviewed', 'zh-TW': '已審閱' }
+            )
+        ).rejects.toThrow('fr-FR');
+        expect(writes).toEqual([]);
+    });
+    test('TestFlight receives Apple locale codes and the exact tested build', async () => {
+        const writes: {
+            path: string;
+            body: Record<string, unknown> | undefined;
+        }[] = [];
+        const api = new Apple(
+            () => 'fixture',
+            fake((url, method, body) => {
+                if (method !== 'GET') writes.push({ path: url.pathname, body });
+                if (url.pathname === '/v1/betaGroups/internal')
                     return response({
                         data: {
-                            id: 'review',
-                            type: 'reviewSubmissions',
-                            attributes: {},
+                            id: 'internal',
+                            type: 'betaGroups',
+                            attributes: { isInternalGroup: true },
                         },
                     });
                 return response({ data: [] });
             })
         );
-        const build = {
-            id: 'tested-build',
-            type: 'builds',
-            attributes: {},
-        } as Resource;
-        await submitApple(api, build, '0.5.3', {
-            'en-US': 'New behavior',
-            'zh-TW': '新功能',
-        });
-        expect(
-            writes.find((w) => w.path.endsWith('/relationships/build'))?.body
-        ).toEqual({ data: { type: 'builds', id: 'tested-build' } });
+        await testflight(
+            api,
+            { id: 'tested', type: 'builds', attributes: {} },
+            { 'en-US': 'Reviewed', 'zh-TW': '已審閱' },
+            'internal'
+        );
+        const notes = writes.filter(
+            (w) => w.path === '/v1/betaBuildLocalizations'
+        );
+        expect(notes).toHaveLength(2);
+        expect(JSON.stringify(notes)).toContain('zh-Hant');
+        expect(JSON.stringify(notes)).not.toContain('zh-TW');
         expect(writes.at(-1)?.body).toEqual({
-            data: {
-                type: 'reviewSubmissions',
-                id: 'review',
-                attributes: { submitted: true },
-            },
+            data: [{ type: 'builds', id: 'tested' }],
         });
-        expect(JSON.stringify(writes)).toContain('新功能');
     });
     test('Play promotion retains the exact version and refuses a newer production release', async () => {
         let newer = false;

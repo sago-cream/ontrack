@@ -178,6 +178,9 @@ export async function waitForBuild(
         'Apple processing timed out. Resume from the archived candidate; do not rebuild.'
     );
 }
+const appleLocale = (locale: string) =>
+    locale === 'zh-TW' ? 'zh-Hant' : locale;
+
 export async function testflight(
     api: Apple,
     build: Resource,
@@ -187,7 +190,8 @@ export async function testflight(
     const localizations = await api.list(
         `/v1/builds/${build.id}/betaBuildLocalizations`
     );
-    for (const [locale, whatsNew] of Object.entries(notes)) {
+    for (const [noteLocale, whatsNew] of Object.entries(notes)) {
+        const locale = appleLocale(noteLocale);
         const existing = localizations.find(
             (l) => l.attributes.locale === locale
         );
@@ -264,14 +268,23 @@ export async function submitApple(
     const localizations = await api.list(
         `/v1/appStoreVersions/${release.id}/appStoreVersionLocalizations`
     );
-    for (const [locale, whatsNew] of Object.entries(notes)) {
-        const existing = localizations.find(
-            (l) => l.attributes.locale === locale
-        );
-        if (!existing)
+    const localizedNotes = Object.fromEntries(
+        Object.entries(notes).map(([locale, text]) => [
+            appleLocale(locale),
+            text,
+        ])
+    );
+    if (!localizations.length)
+        throw new Error('Complete the App Store listing before submitting.');
+    for (const existing of localizations) {
+        const locale = String(existing.attributes.locale);
+        if (!localizedNotes[locale])
             throw new Error(
-                `App Store localization ${locale} is missing. Complete its listing once before submitting.`
+                `Reviewed release notes for App Store locale ${locale} are missing.`
             );
+    }
+    for (const existing of localizations) {
+        const whatsNew = localizedNotes[String(existing.attributes.locale)];
         await api.update(existing, { whatsNew });
     }
     await api.request(
