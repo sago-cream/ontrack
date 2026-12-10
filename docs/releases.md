@@ -86,6 +86,10 @@ missing/TODO notes or notes over 500 characters (the shared Play limit). Tooling
 commits remain in `release/changes.md` but do not become store copy. Reviewers can edit
 the generated notes in the preparation PR; a regenerated preparation refreshes them.
 
+Apple delivery maps `zh-TW` notes to `zh-Hant`. TestFlight receives both reviewed
+languages; App Review updates existing listing locales and requires reviewed notes for
+each of those locales. It does not create a new store listing language.
+
 Store build numbers are allocated above all existing uploaded numeric builds/version
 codes, with a bootstrap floor for the first run. Candidate and publication workflows
 share a serialized queue. Noninteger historical iOS build numbers require an explicit
