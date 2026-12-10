@@ -1,0 +1,441 @@
+import { generateKeyPairSync, verify as verifySignature } from 'node:crypto';
+import {
+    mkdirSync,
+    mkdtempSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, test } from 'bun:test';
+
+import { config, nextNumber, readNotes, seal, verify } from './core';
+import { releaseNotes } from './prepare';
+import { boardable, smoke } from './smoke';
+import {
+    androidBuildNumber,
+    Apple,
+    iosBuildNumber,
+    jwt,
+    Play,
+    promotePlay,
+    submitApple,
+    uploadPlay,
+    type Resource,
+} from './stores';
+import { bindingsPreserved, deploymentTransaction } from './worker';
+
+const sha = 'a'.repeat(40);
+const temporary: string[] = [];
+afterEach(() => {
+    for (const directory of temporary.splice(0))
+        rmSync(directory, { recursive: true, force: true });
+});
+function fixture() {
+    const directory = mkdtempSync(join(tmpdir(), 'ontrack-release-test-'));
+    temporary.push(directory);
+    mkdirSync(join(directory, 'notes'));
+    writeFileSync(
+        join(directory, 'candidate.json'),
+        JSON.stringify({
+            schemaVersion: 1,
+            version: '0.5.3',
+            previousVersion: '0.5.2',
+            previousSha: sha,
+            changesThroughSha: sha,
+            platforms: ['worker'],
+        })
+    );
+    for (const locale of config.locales)
+        writeFileSync(
+            join(directory, 'notes', `${locale}.txt`),
+            'Reviewed release note.'
+        );
+    writeFileSync(join(directory, 'worker.js'), 'export default {}');
+    return directory;
+}
+function response(data: unknown, status = 200) {
+    return Response.json(data, { status });
+}
+function fake(
+    fn: (
+        url: URL,
+        method: string,
+        body: Record<string, unknown> | undefined
+    ) => Response | Promise<Response>
+): typeof fetch {
+    return ((input: string | URL | Request, init?: RequestInit) =>
+        Promise.resolve(
+            fn(
+                new URL(String(input)),
+                init?.method || 'GET',
+                typeof init?.body === 'string'
+                    ? JSON.parse(init.body)
+                    : undefined
+            )
+        )) as typeof fetch;
+}
+describe('release provenance', () => {
+    test('checksums, extra files, source SHA and symlinks cannot silently change', () => {
+        const directory = fixture();
+        seal(directory, 'worker', sha, '0');
+        expect(verify(directory, 'worker', sha).version).toBe('0.5.3');
+        expect(() => verify(directory, 'worker', 'b'.repeat(40))).toThrow(
+            'provenance'
+        );
+        writeFileSync(join(directory, 'worker.js'), 'tampered');
+        expect(() => verify(directory, 'worker', sha)).toThrow('checksums');
+        writeFileSync(join(directory, 'worker.js'), 'export default {}');
+        writeFileSync(join(directory, 'extra'), 'extra');
+        expect(() => verify(directory, 'worker', sha)).toThrow('checksums');
+        rmSync(join(directory, 'extra'));
+        symlinkSync('worker.js', join(directory, 'link'));
+        expect(() => verify(directory, 'worker', sha)).toThrow('symlinks');
+    });
+    test('notes must be localized, reviewed and fit both stores', () => {
+        const directory = fixture();
+        writeFileSync(join(directory, 'notes/zh-TW.txt'), 'TODO: translate');
+        expect(() => readNotes(join(directory, 'notes'))).toThrow('Review');
+        writeFileSync(join(directory, 'notes/zh-TW.txt'), 'a'.repeat(501));
+        expect(() => readNotes(join(directory, 'notes'))).toThrow('Review');
+    });
+    test('translated fragments are used; unknown translations block delivery', () => {
+        const commits = [
+            'feat(trains): show cancellations (#58)',
+            'fix(ci): configure SDK (#60)',
+            'chore: rename a command (#57)',
+        ];
+        expect(
+            releaseNotes(commits, 'zh-TW', {
+                '58': { 'zh-TW': '顯示停駛資訊' },
+            })
+        ).toBe('- 顯示停駛資訊');
+        expect(releaseNotes(commits, 'zh-TW', {})).toContain('TODO:');
+    });
+});
+describe('store authentication and allocation', () => {
+    test.each(['ES256', 'RS256'] as const)(
+        '%s JWT signatures are accepted by the corresponding public key',
+        (algorithm) => {
+            const keys =
+                algorithm === 'ES256'
+                    ? generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+                    : generateKeyPairSync('rsa', { modulusLength: 2048 });
+            const token = jwt(
+                { exp: 100 },
+                keys.privateKey
+                    .export({ type: 'pkcs8', format: 'pem' })
+                    .toString(),
+                algorithm,
+                'TEST'
+            );
+            const [header, payload, signature] = token.split('.');
+            expect(
+                verifySignature(
+                    'sha256',
+                    Buffer.from(`${header}.${payload}`),
+                    { key: keys.publicKey, dsaEncoding: 'ieee-p1363' },
+                    Buffer.from(signature, 'base64url')
+                )
+            ).toBe(true);
+        }
+    );
+    test('allocation cannot reuse uploaded numbers, truncate pagination or ignore Play tracks', async () => {
+        const api = new Apple(
+            () => 'fixture',
+            fake((url) =>
+                response({
+                    data: [
+                        {
+                            type: 'builds',
+                            id: 'x',
+                            attributes: {
+                                version: url.searchParams.has('page')
+                                    ? '43'
+                                    : '7',
+                            },
+                        },
+                    ],
+                    links: url.searchParams.has('page')
+                        ? {}
+                        : { next: '/v1/builds?page=2' },
+                })
+            )
+        );
+        expect(await iosBuildNumber(api)).toBe('44');
+        const calls: string[] = [];
+        const google = new Play(
+            'fixture',
+            fake((url, method) => {
+                calls.push(`${method} ${url.pathname}`);
+                if (method === 'POST') return response({ id: 'edit' });
+                if (url.pathname.endsWith('/bundles'))
+                    return response({ bundles: [{ versionCode: 21 }] });
+                if (url.pathname.endsWith('/tracks'))
+                    return response({
+                        tracks: [{ releases: [{ versionCodes: ['30'] }] }],
+                    });
+                return response({});
+            })
+        );
+        expect(await androidBuildNumber(google)).toBe('31');
+        expect(calls.at(-1)).toContain('DELETE');
+        expect(() => nextNumber(['1.2'], 5)).toThrow('noninteger');
+        expect(() => nextNumber(['2100000000'], 1)).toThrow('limit');
+    });
+    test('pagination cannot send an Apple token to another host', async () => {
+        const api = new Apple(
+            () => 'fixture',
+            fake(() =>
+                response({
+                    data: [],
+                    links: { next: 'https://example.com/v1/builds' },
+                })
+            )
+        );
+        await expect(api.list('/v1/builds')).rejects.toThrow(
+            'Unexpected Apple API URL'
+        );
+    });
+});
+describe('store delivery uses the tested build', () => {
+    test('App Review submission attaches the exact build and localized notes before submitting', async () => {
+        const writes: {
+            path: string;
+            body: Record<string, unknown> | undefined;
+        }[] = [];
+        const api = new Apple(
+            () => 'fixture',
+            fake((url, method, body) => {
+                if (method !== 'GET') writes.push({ path: url.pathname, body });
+                if (url.pathname.endsWith('/relationships/build'))
+                    return response({ data: null });
+                if (url.pathname.endsWith('/appStoreVersions'))
+                    return response({
+                        data: [
+                            {
+                                id: 'release',
+                                type: 'appStoreVersions',
+                                attributes: {
+                                    appStoreState: 'PREPARE_FOR_SUBMISSION',
+                                },
+                            },
+                        ],
+                    });
+                if (url.pathname.endsWith('/appStoreVersionLocalizations'))
+                    return response({
+                        data: config.locales.map((locale) => ({
+                            id: locale,
+                            type: 'appStoreVersionLocalizations',
+                            attributes: { locale },
+                        })),
+                    });
+                if (
+                    url.pathname === '/v1/reviewSubmissions' &&
+                    method === 'POST'
+                )
+                    return response({
+                        data: {
+                            id: 'review',
+                            type: 'reviewSubmissions',
+                            attributes: {},
+                        },
+                    });
+                return response({ data: [] });
+            })
+        );
+        const build = {
+            id: 'tested-build',
+            type: 'builds',
+            attributes: {},
+        } as Resource;
+        await submitApple(api, build, '0.5.3', {
+            'en-US': 'New behavior',
+            'zh-TW': '新功能',
+        });
+        expect(
+            writes.find((w) => w.path.endsWith('/relationships/build'))?.body
+        ).toEqual({ data: { type: 'builds', id: 'tested-build' } });
+        expect(writes.at(-1)?.body).toEqual({
+            data: {
+                type: 'reviewSubmissions',
+                id: 'review',
+                attributes: { submitted: true },
+            },
+        });
+        expect(JSON.stringify(writes)).toContain('新功能');
+    });
+    test('Play promotion retains the exact version and refuses a newer production release', async () => {
+        let newer = false;
+        const writes: Record<string, unknown>[] = [];
+        const api = new Play(
+            'fixture',
+            fake((url, method, body) => {
+                if (method === 'POST' && url.pathname.endsWith('/edits'))
+                    return response({ id: 'edit' });
+                if (method === 'PUT' && body) writes.push(body);
+                if (url.pathname.endsWith('/internal'))
+                    return response({
+                        releases: [
+                            { versionCodes: ['42'], status: 'completed' },
+                        ],
+                    });
+                if (method === 'GET' && url.pathname.endsWith('/production'))
+                    return response({
+                        releases: [
+                            {
+                                versionCodes: [newer ? '43' : '40'],
+                                status: 'completed',
+                            },
+                        ],
+                    });
+                return response({});
+            })
+        );
+        await promotePlay(api, '42', { 'en-US': 'Reviewed' });
+        expect(writes[0]).toEqual({
+            track: 'production',
+            releases: [
+                {
+                    status: 'completed',
+                    versionCodes: ['42'],
+                    releaseNotes: [{ language: 'en-US', text: 'Reviewed' }],
+                },
+            ],
+        });
+        newer = true;
+        await expect(promotePlay(api, '42', {})).rejects.toThrow('newer');
+    });
+    test('a previously uploaded AAB is reused and mismatching bytes are rejected', async () => {
+        let hash = 'correct';
+        let uploads = 0;
+        const api = new Play(
+            'fixture',
+            fake((url, method) => {
+                if (url.pathname.includes('/upload/')) {
+                    uploads++;
+                    return response({});
+                }
+                if (method === 'POST' && url.pathname.endsWith('/edits'))
+                    return response({ id: 'edit' });
+                if (url.pathname.endsWith('/bundles'))
+                    return response({
+                        bundles: [{ versionCode: 42, sha256: hash }],
+                    });
+                if (url.pathname.endsWith('/internal'))
+                    return response({
+                        releases: [
+                            { versionCodes: ['42'], status: 'completed' },
+                        ],
+                    });
+                return response({});
+            })
+        );
+        await uploadPlay(api, '42', 'correct', new Blob(['existing']), {});
+        expect(uploads).toBe(0);
+        hash = 'different';
+        await expect(
+            uploadPlay(api, '42', 'correct', new Blob(), {})
+        ).rejects.toThrow('differs');
+    });
+});
+describe('production verification and rollback', () => {
+    test('warming is retried and unknown live status still counts as boardable', async () => {
+        let warming = true;
+        let sleeps = 0;
+        const transport = fake((url) => {
+            if (url.pathname === '/api/version')
+                return response({ sourceSha: sha });
+            if (url.pathname === '/api/stations')
+                return new Response('[{"id":"1210"}]', {
+                    headers: {
+                        'Access-Control-Allow-Origin': 'https://localhost',
+                    },
+                });
+            if (url.pathname === '/') return new Response('OnTrack');
+            if (warming) {
+                warming = false;
+                return response({}, 202);
+            }
+            return response({
+                trains: [
+                    {
+                        trainType: '區間',
+                        status: 'unknown',
+                        departureTime: '09:00',
+                        arrivalTime: '10:00',
+                    },
+                ],
+            });
+        });
+        await smoke(sha, 'https://fixture.invalid', transport, async () => {
+            sleeps++;
+        });
+        expect(sleeps).toBe(1);
+        expect(
+            boardable({
+                status: 'unknown',
+                departureTime: '09:00',
+                arrivalTime: '10:00',
+            })
+        ).toBe(true);
+    });
+    test('a failed deploy or smoke check rolls back, while dry-run failure cannot mutate production', async () => {
+        const calls: string[] = [];
+        await expect(
+            deploymentTransaction(
+                (op) => {
+                    calls.push(op);
+                },
+                async () => {
+                    throw new Error('empty routes');
+                }
+            )
+        ).rejects.toThrow('empty routes');
+        expect(calls).toEqual(['dry-run', 'deploy', 'rollback']);
+        calls.length = 0;
+        await expect(
+            deploymentTransaction(
+                (op) => {
+                    calls.push(op);
+                    throw new Error('invalid config');
+                },
+                async () => {}
+            )
+        ).rejects.toThrow('invalid config');
+        expect(calls).toEqual(['dry-run']);
+    });
+    test('changing the D1 identifier or removing a secret is detected', () => {
+        const before = [
+            { name: 'DB', type: 'd1', id: 'fixture-db' },
+            { name: 'TDX_CLIENT_SECRET', type: 'secret_text' },
+        ];
+        expect(
+            bindingsPreserved(before, [
+                ...before,
+                { name: 'RELEASE_SHA', type: 'plain_text' },
+            ])
+        ).toBe(true);
+        expect(
+            bindingsPreserved(before, [
+                { ...before[0], id: 'other' },
+                before[1],
+            ])
+        ).toBe(false);
+        expect(bindingsPreserved(before, [before[0]])).toBe(false);
+    });
+    test('HTTP errors omit provider bodies and token material', async () => {
+        const api = new Apple(
+            () => 'secret-fixture',
+            fake(() => response({ secret: 'private-provider-detail' }, 403))
+        );
+        try {
+            await api.list('/v1/builds');
+            throw new Error('Expected failure');
+        } catch (error) {
+            expect(String(error)).not.toContain('private-provider-detail');
+            expect(String(error)).not.toContain('secret-fixture');
+        }
+    });
+});
