@@ -31,14 +31,12 @@ jobs:
                   java-version: '21'
                   cache: gradle
             - uses: android-actions/setup-android@v3
+              with:
+                  packages: platform-tools
             - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
             - run: bun install --frozen-lockfile
-            - name: Check shared behavior and release tooling
-              run: |
-                  bun test apps/web/src apps/worker/tests
-                  bun run lint
-                  bunx tsc -p apps/worker/tsconfig.json
-                  bun run android:test:release
+            - name: Check Android release tooling
+              run: bun run android:test:release
             - uses: actions/cache@v4
               with:
                   path: apps/android/.tools
@@ -80,6 +78,8 @@ jobs:
                   java-version: '21'
                   cache: gradle
             - uses: android-actions/setup-android@v3
+              with:
+                  packages: platform-tools
             - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
             - run: bun install --frozen-lockfile
             - name: Enable emulator acceleration

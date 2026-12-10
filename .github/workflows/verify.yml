@@ -1,0 +1,37 @@
+name: Shared and iOS verification
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+jobs:
+    shared:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.9
+            - run: bun install --frozen-lockfile
+            - run: bun test apps/web/src apps/worker/tests prototypes/train-service scripts
+            - run: bash scripts/worker-deploy-prod.test.sh
+            - run: bun run lint
+            - run: bun run build
+
+    ios:
+        runs-on: macos-15
+        timeout-minutes: 25
+        env:
+            DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+            IOS_PARSE_TARGET: arm64-apple-ios17.0-simulator
+        steps:
+            - uses: actions/checkout@v4
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.9
+            - run: bun run ios:check
+            - run: bun run ios:test
+            - run: bun run ios:build
