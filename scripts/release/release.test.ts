@@ -357,6 +357,56 @@ describe('store delivery uses the tested build', () => {
             data: [{ type: 'builds', id: 'tested' }],
         });
     });
+    test.each([true, false])(
+        'TestFlight assignment failure succeeds only when the exact build became assigned (%s)',
+        async (assigned) => {
+            let reads = 0;
+            let writes = 0;
+            const api = new Apple(
+                () => 'fixture',
+                fake((url, method) => {
+                    if (url.pathname === '/v1/betaGroups/internal')
+                        return response({
+                            data: {
+                                id: 'internal',
+                                type: 'betaGroups',
+                                attributes: { isInternalGroup: true },
+                            },
+                        });
+                    if (url.pathname === '/v1/betaGroups/internal/builds') {
+                        reads++;
+                        return response({
+                            data:
+                                reads === 1
+                                    ? []
+                                    : [
+                                          {
+                                              id: assigned ? 'tested' : 'other',
+                                              type: 'builds',
+                                              attributes: {},
+                                          },
+                                      ],
+                        });
+                    }
+                    if (method === 'POST') {
+                        writes++;
+                        return response({ errors: [] }, 422);
+                    }
+                    return response({ data: [] });
+                })
+            );
+            const result = testflight(
+                api,
+                { id: 'tested', type: 'builds', attributes: {} },
+                {},
+                'internal'
+            );
+            if (assigned) await result;
+            else await expect(result).rejects.toThrow('HTTP 422');
+            expect(reads).toBe(2);
+            expect(writes).toBe(1);
+        }
+    );
     test('Play promotion retains the exact version and refuses a newer production release', async () => {
         let newer = false;
         const writes: Record<string, unknown>[] = [];
