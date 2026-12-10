@@ -178,3 +178,6 @@ for setup notes and project boundaries.
 Source code is licensed under the MIT License. The OnTrack name, app icon, logo,
 screenshots, App Store listing materials, domain, and other brand assets are not
 licensed for reuse. See [BRAND.md](./BRAND.md).
+
+Release preparation, candidate distribution and approved publication are documented in
+[Releases](docs/releases.md).

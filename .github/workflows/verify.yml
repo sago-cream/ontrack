@@ -18,6 +18,9 @@ jobs:
             - run: bun install --frozen-lockfile
             - run: bun test apps/web/src apps/worker/tests prototypes/train-service scripts
             - run: bash scripts/worker-deploy-prod.test.sh
+            - run: bunx tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler --types bun --skipLibCheck scripts/release/*.ts
+            - if: hashFiles('release/candidate.json') != ''
+              run: bun run release:check
             - run: bun run lint
             - run: bun run build
 

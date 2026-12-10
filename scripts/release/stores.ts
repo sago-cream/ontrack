@@ -97,7 +97,11 @@ export class Apple {
     ) {
         return (
             await this.request(`/v1/${type}`, 'POST', {
-                data: { type, attributes, relationships },
+                data: {
+                    type,
+                    ...(Object.keys(attributes).length ? { attributes } : {}),
+                    relationships,
+                },
             })
         ).data as Resource;
     }
