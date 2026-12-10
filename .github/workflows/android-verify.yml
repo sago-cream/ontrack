@@ -93,6 +93,28 @@ jobs:
                   path: apps/android/.tools/webview-ci-119
                   key: aosp-webview-119-f152c1317fee
             - uses: reactivecircus/android-emulator-runner@v2
+              id: device-tests
+              continue-on-error: true
+              with:
+                  # Keep CI reproducible; 37.1.11 crashes during activity transitions.
+                  emulator-build: '15507667' # 36.6.11 stable
+                  api-level: ${{ matrix.api }}
+                  arch: x86_64
+                  target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
+                  profile: pixel_2
+                  disable-animations: true
+                  # Use an explicit GLES SwiftShader backend for screenshot capture on both API levels.
+                  emulator-options: -no-window -gpu ${{ matrix.api == 24 && 'swiftshader' || 'swiftshader_indirect' }} -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
+                  script: |
+                      if [ '${{ matrix.api }}' = 24 ]; then bash scripts/android-prepare-ci-webview.sh; fi
+                      timeout 15m bun run android:test:device
+            - name: Classify device-test infrastructure failure
+              id: retry
+              if: steps.device-tests.outcome == 'failure'
+              run: python3 scripts/android-ci-retry.py
+            - name: Retry a disconnected emulator once
+              if: steps.retry.outputs.retry == 'true'
+              uses: reactivecircus/android-emulator-runner@v2
               with:
                   # Keep CI reproducible; 37.1.11 crashes during activity transitions.
                   emulator-build: '15507667' # 36.6.11 stable
@@ -117,6 +139,7 @@ jobs:
               with:
                   name: android-device-reports-api-${{ matrix.api }}
                   path: |
+                      build/android-device-first-attempt/
                       apps/android/app/build/reports/androidTests/
                       apps/android/app/build/outputs/androidTest-results/
                       apps/android/app/build/outputs/connected_android_test_additional_output/
