@@ -92,12 +92,16 @@ jobs:
               with:
                   path: apps/android/.tools/webview-ci-119
                   key: aosp-webview-119-f152c1317fee
+            - name: Download API 24 WebView before starting emulator
+              if: matrix.api == 24
+              timeout-minutes: 6
+              run: bash scripts/android-prepare-ci-webview.sh --download-only
             - uses: reactivecircus/android-emulator-runner@v2
               id: device-tests
               continue-on-error: true
               with:
-                  # Keep CI reproducible; 37.1.11 crashes during activity transitions.
-                  emulator-build: '15507667' # 36.6.11 stable
+                  # Includes the graphics-context cleanup and SIGSEGV fixes.
+                  emulator-build: '16970787' # 37.3.10 stable
                   api-level: ${{ matrix.api }}
                   arch: x86_64
                   target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
@@ -106,7 +110,7 @@ jobs:
                   # Use an explicit GLES SwiftShader backend for screenshot capture on both API levels.
                   emulator-options: -no-window -gpu ${{ matrix.api == 24 && 'swiftshader' || 'swiftshader_indirect' }} -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
                   script: |
-                      if [ '${{ matrix.api }}' = 24 ]; then bash scripts/android-prepare-ci-webview.sh; fi
+                      if [ '${{ matrix.api }}' = 24 ]; then timeout 5m bash scripts/android-prepare-ci-webview.sh; fi
                       timeout 15m bun run android:test:device
             - name: Classify device-test infrastructure failure
               id: retry
@@ -116,8 +120,8 @@ jobs:
               if: steps.retry.outputs.retry == 'true'
               uses: reactivecircus/android-emulator-runner@v2
               with:
-                  # Keep CI reproducible; 37.1.11 crashes during activity transitions.
-                  emulator-build: '15507667' # 36.6.11 stable
+                  # Includes the graphics-context cleanup and SIGSEGV fixes.
+                  emulator-build: '16970787' # 37.3.10 stable
                   api-level: ${{ matrix.api }}
                   arch: x86_64
                   target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
@@ -126,20 +130,23 @@ jobs:
                   # Use an explicit GLES SwiftShader backend for screenshot capture on both API levels.
                   emulator-options: -no-window -gpu ${{ matrix.api == 24 && 'swiftshader' || 'swiftshader_indirect' }} -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
                   script: |
-                      if [ '${{ matrix.api }}' = 24 ]; then bash scripts/android-prepare-ci-webview.sh; fi
+                      if [ '${{ matrix.api }}' = 24 ]; then timeout 5m bash scripts/android-prepare-ci-webview.sh; fi
                       timeout 15m bun run android:test:device
             - name: Report host diagnostics on emulator failure
-              if: failure()
+              if: ${{ !cancelled() && steps.device-tests.outcome == 'failure' }}
               run: |
                   free -h
                   df -h
                   sudo dmesg --ctime | tail -n 80
+                  mkdir -p build/android-emulator-crashes
+                  if [ -d /tmp/android-runner ]; then cp -a /tmp/android-runner/. build/android-emulator-crashes/; fi
             - uses: actions/upload-artifact@v4
               if: always()
               with:
                   name: android-device-reports-api-${{ matrix.api }}
                   path: |
                       build/android-device-first-attempt/
+                      build/android-emulator-crashes/
                       apps/android/app/build/reports/androidTests/
                       apps/android/app/build/outputs/androidTest-results/
                       apps/android/app/build/outputs/connected_android_test_additional_output/
