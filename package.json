@@ -46,7 +46,12 @@
         "android:verify:bundle": "scripts/android-verify-bundle.sh",
         "android:policy:check": "python3 scripts/android-policy-check.py",
         "android:test:release": "bash scripts/android-release.test.sh",
-        "iphone": "scripts/ios-run-device.sh"
+        "iphone": "scripts/ios-run-device.sh",
+        "release:prepare": "bun scripts/release/prepare.ts",
+        "release:check": "bun scripts/release/cli.ts check",
+        "release:test": "bun test scripts/release",
+        "release:smoke": "bun scripts/release/cli.ts smoke",
+        "release:doctor": "bun scripts/release/doctor.ts"
     },
     "lint-staged": {
         "*.{ts,tsx,js,jsx}": [

@@ -615,6 +615,13 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext) {
     const requestId = getRequestId(request);
 
     try {
+        if (url.pathname === '/api/version') {
+            return json(
+                { sourceSha: env.RELEASE_SHA ?? null },
+                { headers: { 'Cache-Control': 'no-store' } }
+            );
+        }
+
         if (url.pathname === '/api/stations') {
             return await handleStations(env);
         }

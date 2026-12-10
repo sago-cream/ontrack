@@ -1,0 +1,13 @@
+{
+    "schemaVersion": 1,
+    "bootstrap": {
+        "version": "0.5.2",
+        "sourceSha": "ef503a260d72b61d61baa1f01ab6f79d6ae621ec"
+    },
+    "iosAppId": "6784708806",
+    "bundleId": "dev.hsichen.ontrack",
+    "origin": "https://ontrack.hsichen.dev",
+    "locales": ["en-US", "zh-TW"],
+    "minimumIosBuild": 5,
+    "minimumAndroidVersionCode": 1
+}

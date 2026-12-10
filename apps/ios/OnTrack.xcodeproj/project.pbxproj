@@ -450,6 +450,7 @@
                 MARKETING_VERSION = 0.5.2;
                 ONTRACK_API_ORIGIN = "https://ontrack.hsichen.dev";
                 PRODUCT_BUNDLE_IDENTIFIER = dev.hsichen.ontrack;
+                PROVISIONING_PROFILE_SPECIFIER = "$(ONTRACK_APP_PROFILE)";
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SUPPORTED_PLATFORMS = (
                     iphoneos,
@@ -483,6 +484,7 @@
                 MARKETING_VERSION = 0.5.2;
                 ONTRACK_API_ORIGIN = "https://ontrack.hsichen.dev";
                 PRODUCT_BUNDLE_IDENTIFIER = dev.hsichen.ontrack;
+                PROVISIONING_PROFILE_SPECIFIER = "$(ONTRACK_APP_PROFILE)";
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SUPPORTED_PLATFORMS = (
                     iphoneos,
@@ -515,6 +517,7 @@
                 );
                 MARKETING_VERSION = 0.5.2;
                 PRODUCT_BUNDLE_IDENTIFIER = dev.hsichen.ontrack.widget;
+                PROVISIONING_PROFILE_SPECIFIER = "$(ONTRACK_WIDGET_PROFILE)";
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;
                 SUPPORTED_PLATFORMS = (
@@ -545,6 +548,7 @@
                 );
                 MARKETING_VERSION = 0.5.2;
                 PRODUCT_BUNDLE_IDENTIFIER = dev.hsichen.ontrack.widget;
+                PROVISIONING_PROFILE_SPECIFIER = "$(ONTRACK_WIDGET_PROFILE)";
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SKIP_INSTALL = YES;
                 SUPPORTED_PLATFORMS = (

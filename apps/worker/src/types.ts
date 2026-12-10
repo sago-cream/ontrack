@@ -13,6 +13,7 @@ export interface Env {
     TDX_CLIENT_SECRET?: string;
     REFRESH_SECRET?: string;
     CORS_ALLOWED_ORIGINS?: string;
+    RELEASE_SHA?: string;
 }
 
 export interface Station {

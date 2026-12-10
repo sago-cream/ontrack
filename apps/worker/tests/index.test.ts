@@ -154,6 +154,19 @@ function createEnv(db: D1Database): Env {
 }
 
 describe('public document routes', () => {
+    test('reports deployed release provenance without touching D1', async () => {
+        const { db, state } = createThrowingDatabase();
+        const { ctx } = createContext();
+        const response = await worker.fetch(
+            new Request('https://ontrack.test/api/version'),
+            { ...createEnv(db), RELEASE_SHA: 'a'.repeat(40) },
+            ctx
+        );
+        expect(response.status).toBe(200);
+        expect(response.headers.get('Cache-Control')).toBe('no-store');
+        expect(await response.json()).toEqual({ sourceSha: 'a'.repeat(40) });
+        expect(state.prepareCalls).toBe(0);
+    });
     test('serves the legal notice through static assets', async () => {
         const { db } = createThrowingDatabase();
         const env = {

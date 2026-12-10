@@ -282,32 +282,20 @@ ios_detect_device_id() {
 }
 
 ios_write_export_options_plist() {
-    local output_path="$1"
-    local team_id_block=""
-    local team_id="${IOS_EXPORT_TEAM_ID_VALUE:-${APPLE_TEAM_ID:-}}"
-
-    if [[ -n "$team_id" ]]; then
-        team_id_block="
-    <key>teamID</key>
-    <string>${team_id}</string>"
-    fi
-
-    cat >"$output_path" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>method</key>
-    <string>${IOS_EXPORT_METHOD_VALUE}</string>
-    <key>destination</key>
-    <string>${IOS_EXPORT_DESTINATION_VALUE}</string>
-    <key>signingStyle</key>
-    <string>${IOS_SIGNING_STYLE_VALUE}</string>${team_id_block}
-    <key>stripSwiftSymbols</key>
-    <${IOS_STRIP_SWIFT_SYMBOLS_VALUE}/>
-    <key>uploadSymbols</key>
-    <${IOS_UPLOAD_SYMBOLS_VALUE}/>
-</dict>
-</plist>
-PLIST
+    python3 - "$1" "${IOS_EXPORT_METHOD_VALUE}" "${IOS_EXPORT_DESTINATION_VALUE}" \
+        "${IOS_SIGNING_STYLE_VALUE}" "${IOS_EXPORT_TEAM_ID_VALUE:-${APPLE_TEAM_ID:-}}" \
+        "${IOS_STRIP_SWIFT_SYMBOLS_VALUE}" "${IOS_UPLOAD_SYMBOLS_VALUE}" \
+        "${IOS_APP_PROFILE:-}" "${IOS_WIDGET_PROFILE:-}" <<'PYPLIST'
+import plistlib, sys
+path, method, destination, style, team, strip, symbols, app, widget = sys.argv[1:]
+data = dict(method=method, destination=destination, signingStyle=style,
+            stripSwiftSymbols=strip == 'true', uploadSymbols=symbols == 'true',
+            manageAppVersionAndBuildNumber=False)
+if team: data['teamID'] = team
+if style == 'manual':
+    if not app or not widget: raise SystemExit('Manual signing requires IOS_APP_PROFILE and IOS_WIDGET_PROFILE.')
+    data['provisioningProfiles'] = {'dev.hsichen.ontrack': app, 'dev.hsichen.ontrack.widget': widget}
+    data['signingCertificate'] = 'Apple Distribution'
+with open(path, 'wb') as f: plistlib.dump(data, f)
+PYPLIST
 }

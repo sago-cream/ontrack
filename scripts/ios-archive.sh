@@ -30,6 +30,13 @@ XCODEBUILD_ARGS=(
     CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 )
 
+if [[ "${IOS_SIGNING_STYLE:-automatic}" == manual ]]; then
+    [[ -n "${IOS_APP_PROFILE:-}" && -n "${IOS_WIDGET_PROFILE:-}" ]] \
+        || ios_die "Manual signing requires app and widget profiles."
+    XCODEBUILD_ARGS+=(CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=Apple Distribution"
+        "ONTRACK_APP_PROFILE=$IOS_APP_PROFILE" "ONTRACK_WIDGET_PROFILE=$IOS_WIDGET_PROFILE")
+fi
+
 xcodebuild "${XCODEBUILD_ARGS[@]}"
 ios_assert_universal_ios_app "$ARCHIVE_PATH/Products/Applications/$IOS_SCHEME_NAME.app"
 
