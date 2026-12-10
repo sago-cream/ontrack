@@ -211,12 +211,21 @@ export async function testflight(
             'Candidate distribution requires an internal TestFlight group.'
         );
     const existing = await api.list(`/v1/betaGroups/${group.id}/builds`);
-    if (!existing.some((b) => b.id === build.id))
-        await api.request(
-            `/v1/betaGroups/${group.id}/relationships/builds`,
-            'POST',
-            { data: [{ type: 'builds', id: build.id }] }
-        );
+    if (!existing.some((b) => b.id === build.id)) {
+        try {
+            await api.request(
+                `/v1/betaGroups/${group.id}/relationships/builds`,
+                'POST',
+                { data: [{ type: 'builds', id: build.id }] }
+            );
+        } catch (error) {
+            // Automatic distribution can assign the build after our first read.
+            const assigned = await api
+                .list(`/v1/betaGroups/${group.id}/builds`)
+                .catch(() => []);
+            if (!assigned.some((b) => b.id === build.id)) throw error;
+        }
+    }
 }
 export async function submitApple(
     api: Apple,
