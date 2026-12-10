@@ -1,0 +1,2 @@
+- Cancelled trains stay visible with gray scheduled times and a cancellation label. Selection and arrival sharing automatically use a running train.
+- Improved timetable recovery when railway data is temporarily incomplete.
