@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 
-import { command, output, readCandidate, verify } from './core';
+import {
+    command,
+    output,
+    publicationNotes,
+    readCandidate,
+    verify,
+} from './core';
 import { required } from './stores';
 
 const candidate = readCandidate();
@@ -8,11 +14,7 @@ const sha = required('RELEASE_SOURCE_SHA');
 for (const platform of candidate.platforms) {
     const directory = `release-artifacts/${platform}`;
     const manifest = verify(directory, platform, sha);
-    if (
-        readFileSync(`${directory}/candidate.json`, 'utf8') !==
-        readFileSync('release/candidate.json', 'utf8')
-    )
-        throw new Error('Artifact does not use the reviewed release manifest.');
+    publicationNotes(directory);
     if (platform === 'ios') {
         command([
             'python3',

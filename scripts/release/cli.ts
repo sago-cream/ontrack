@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
     command,
     output,
+    publicationNotes,
     readCandidate,
     readNotes,
     seal,
@@ -160,7 +161,7 @@ switch (operation) {
             api,
             build,
             manifest.version,
-            readNotes(join(directory, 'notes'))
+            publicationNotes(directory)
         );
         console.log(
             'The tested candidate is submitted to App Review, with release after approval.'
@@ -172,7 +173,7 @@ switch (operation) {
         await promotePlay(
             await play(),
             manifest.buildNumber,
-            readNotes(join(directory, 'notes'))
+            publicationNotes(directory)
         );
         console.log(
             'The tested Android version is submitted to production, subject to Play review.'
@@ -258,10 +259,13 @@ switch (operation) {
                 );
         } else {
             const notesPath = join(directory, 'release-notes.md');
-            const notes = readNotes(join(directory, 'notes'));
+            const notes = publicationNotes(directory);
+            const metadataSha = command(['git', 'rev-parse', 'HEAD']);
             writeFileSync(
                 notesPath,
-                `Source: ${sourceSha}\n\n${Object.entries(notes)
+                `Source: ${sourceSha}\nMetadata: ${metadataSha}\n\n${Object.entries(
+                    notes
+                )
                     .map(([locale, text]) => `### ${locale}\n\n${text}`)
                     .join(
                         '\n\n'
