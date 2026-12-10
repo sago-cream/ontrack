@@ -5,16 +5,15 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/android-common.sh"
 # API 24's factory WebView predates the browser features used by Next.js.
 # Only replace it on the disposable AOSP emulator used by GitHub Actions.
 [[ "${CI:-}" == true ]] || android_die "This WebView setup is only for CI emulators."
-[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || android_die "An emulator is required."
-[[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 24 ]] || android_die "Expected API 24."
-[[ "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" == x86_64 ]] || android_die "Expected x86_64."
-android_select_java
-android_select_sdk
+case "${1:-}" in
+    ''|--download-only) ;;
+    *) android_die "Usage: $0 [--download-only]" ;;
+esac
 
 CACHE="$ANDROID_PROJECT_DIR/.tools/webview-ci-119"
 mkdir -p "$CACHE"
 python3 - "$CACHE" <<'PY'
-import base64, hashlib, pathlib, sys, urllib.request
+import base64, hashlib, pathlib, subprocess, sys, tempfile
 
 cache = pathlib.Path(sys.argv[1])
 sources = {
@@ -32,9 +31,20 @@ sources = {
 }
 for name, (url, checksum) in sources.items():
     target = cache / name
+    print(f'Checking CI WebView dependency: {name}', flush=True)
     if not target.exists():
-        with urllib.request.urlopen(url, timeout=180) as response:
-            data = base64.b64decode(response.read(), validate=True)
+        print(f'Downloading {name}', flush=True)
+        # Bound the entire transfer, including a server that keeps sending tiny
+        # chunks often enough to avoid a socket inactivity timeout.
+        with tempfile.TemporaryDirectory() as download:
+            response = pathlib.Path(download) / 'response'
+            subprocess.run([
+                'curl', '--fail', '--location', '--silent', '--show-error',
+                '--retry', '2', '--retry-all-errors', '--retry-delay', '2',
+                '--connect-timeout', '15', '--max-time', '90',
+                '--output', str(response), url,
+            ], check=True, timeout=290)
+            data = base64.b64decode(response.read_bytes(), validate=True)
         if hashlib.sha256(data).hexdigest() != checksum:
             raise SystemExit(f'Unexpected checksum for {name}')
         target.write_bytes(data)
@@ -42,17 +52,26 @@ for name, (url, checksum) in sources.items():
         raise SystemExit(f'Unexpected cached checksum for {name}')
 PY
 
+[[ "${1:-}" != --download-only ]] || exit 0
+echo "Checking API 24 emulator before WebView installation."
+[[ "$(timeout 30s adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || android_die "An emulator is required."
+[[ "$(timeout 30s adb shell getprop ro.build.version.sdk | tr -d '\r')" == 24 ]] || android_die "Expected API 24."
+[[ "$(timeout 30s adb shell getprop ro.product.cpu.abi | tr -d '\r')" == x86_64 ]] || android_die "Expected x86_64."
+android_select_java
+android_select_sdk
+
 # The AOSP system image signs its preinstalled WebView with this same test key.
 # Re-signing allows an ordinary package update without changing system files.
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
     --key "$CACHE/testkey.pk8" --cert "$CACHE/testkey.x509.pem" \
     --out "$CACHE/webview-emulator.apk" "$CACHE/webview.apk"
-adb install -r "$CACHE/webview-emulator.apk"
-PROVIDER_RESULT="$(adb shell cmd webviewupdate set-webview-implementation com.android.webview | tr -d '\r')"
+echo "Installing CI WebView."
+timeout 120s adb install -r "$CACHE/webview-emulator.apk"
+PROVIDER_RESULT="$(timeout 30s adb shell cmd webviewupdate set-webview-implementation com.android.webview | tr -d '\r')"
 [[ "$PROVIDER_RESULT" == Success ]] || android_die "WebView activation failed: $PROVIDER_RESULT"
 # API 24 has no dumpsys webviewupdate output. Its switch command returns Success
 # only when the requested provider is active; inspect PackageManager for version.
-adb shell dumpsys package com.android.webview > "$CACHE/package.txt"
+timeout 30s adb shell dumpsys package com.android.webview > "$CACHE/package.txt"
 grep -q 'versionName=119.0.6045.141' "$CACHE/package.txt" \
     || android_die "Unexpected installed WebView version."
 echo "CI WebView active: com.android.webview 119.0.6045.141"
