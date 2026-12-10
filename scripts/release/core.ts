@@ -99,6 +99,19 @@ export function readNotes(directory = 'release/notes') {
         })
     );
 }
+export function publicationNotes(
+    artifactDirectory: string,
+    releaseDirectory = 'release'
+) {
+    if (
+        readFileSync(join(releaseDirectory, 'candidate.json'), 'utf8') !==
+        readFileSync(join(artifactDirectory, 'candidate.json'), 'utf8')
+    )
+        throw new Error(
+            'Publication metadata uses a different release candidate.'
+        );
+    return readNotes(join(releaseDirectory, 'notes'));
+}
 export function inventory(
     directory: string,
     root = directory

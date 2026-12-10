@@ -27,6 +27,12 @@ No mobile rebuild occurs during publication. All selected platforms must have su
 candidate distribution before publication is allowed. Artifacts are retained for 90 days.
 Expired artifacts require a new candidate and another test pass.
 
+Final store notes can be reviewed and changed on main after candidate distribution.
+Publication uses `release/notes` from its main revision, checks that its candidate manifest
+exactly matches the sealed artifacts, and retains their original source SHA and inventories.
+The GitHub Release records both the binary source and metadata revision. Description,
+screenshots and other listing fields remain unchanged.
+
 `release/vX.Y.Z` and a GitHub Release record the source SHA and localized notes after all
 deliveries succeed. This records delivery/submission, not confirmation that store review
 has finished. The initial comparison baseline is the uploaded iOS 0.5.2 source at `ef503a2`;

@@ -10,7 +10,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import { config, nextNumber, readNotes, seal, verify } from './core';
+import {
+    config,
+    nextNumber,
+    publicationNotes,
+    readNotes,
+    seal,
+    verify,
+} from './core';
 import { releaseNotes } from './prepare';
 import { boardable, smoke } from './smoke';
 import {
@@ -100,6 +107,32 @@ describe('release provenance', () => {
         expect(() => readNotes(join(directory, 'notes'))).toThrow('Review');
         writeFileSync(join(directory, 'notes/zh-TW.txt'), 'a'.repeat(501));
         expect(() => readNotes(join(directory, 'notes'))).toThrow('Review');
+    });
+    test('final publication notes can change without modifying sealed binaries or their inventories', () => {
+        const artifact = fixture();
+        const metadata = fixture();
+        seal(artifact, 'worker', sha, '0');
+        writeFileSync(join(metadata, 'notes/zh-TW.txt'), '- 新增停駛資訊顯示');
+        expect(publicationNotes(artifact, metadata)['zh-TW']).toBe(
+            '- 新增停駛資訊顯示'
+        );
+        expect(readNotes(join(artifact, 'notes'))['zh-TW']).toBe(
+            'Reviewed release note.'
+        );
+        expect(verify(artifact, 'worker', sha).sourceSha).toBe(sha);
+        writeFileSync(join(metadata, 'notes/zh-TW.txt'), 'TODO: review');
+        expect(() => publicationNotes(artifact, metadata)).toThrow('Review');
+    });
+    test('publication cannot use notes from a different release candidate', () => {
+        const artifact = fixture();
+        const metadata = fixture();
+        writeFileSync(
+            join(metadata, 'candidate.json'),
+            JSON.stringify({ version: '0.5.4' })
+        );
+        expect(() => publicationNotes(artifact, metadata)).toThrow(
+            'different release candidate'
+        );
     });
     test('translated fragments are used; unknown translations block delivery', () => {
         const commits = [

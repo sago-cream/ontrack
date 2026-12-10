@@ -40,7 +40,9 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
                   CANDIDATE_RUN: ${{ inputs.candidate_run }}
                   CANDIDATE_ATTEMPT: ${{ inputs.candidate_attempt }}
-              run: bun scripts/release/cli.ts validate-run "$CANDIDATE_RUN" "$CANDIDATE_ATTEMPT"
+              run: |
+                  bun run release:check
+                  bun scripts/release/cli.ts validate-run "$CANDIDATE_RUN" "$CANDIDATE_ATTEMPT"
 
     publish:
         needs: candidate
@@ -58,7 +60,8 @@ jobs:
         steps:
             - uses: actions/checkout@v4
               with:
-                  ref: ${{ needs.candidate.outputs.sha }}
+                  # Publication code and final copy come from this reviewed main revision.
+                  ref: ${{ github.sha }}
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version: 1.3.9
