@@ -49,7 +49,7 @@ jobs:
                     # Keep a merged candidate stable while testing or waiting for store review.
                     if ! git show-ref --verify --quiet "refs/tags/release/v$current"; then exit 0; fi
                   fi
-                  bun run release:prepare "$RELEASE_VERSION" "$RELEASE_PLATFORMS"
+                  bun scripts/release/prepare.ts "$RELEASE_VERSION" "$RELEASE_PLATFORMS"
                   echo 'prepared=true' >> "$GITHUB_OUTPUT"
             - name: Open or update the release PR
               if: steps.prepare.outputs.prepared == 'true'
