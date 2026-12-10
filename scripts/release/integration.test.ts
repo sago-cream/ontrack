@@ -17,6 +17,12 @@ test('preparation produces a checked bilingual candidate and rejects a reused ve
     const run = (args: string[]) => {
         const result = Bun.spawnSync(args, {
             cwd: root,
+            env: {
+                ...process.env,
+                GITHUB_OUTPUT: '',
+                GITHUB_ENV: '',
+                RELEASE_SOURCE_SHA: '',
+            },
             stdout: 'pipe',
             stderr: 'pipe',
         });
