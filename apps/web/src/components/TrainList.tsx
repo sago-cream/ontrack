@@ -8,7 +8,11 @@ import {
     selectionFeedback,
     type AppearanceMode,
 } from '../native/platform';
-import { supportsElectronicTicket } from '../trainEligibility';
+import {
+    canBoardTrain,
+    isJourneyCancelled,
+    supportsElectronicTicket,
+} from '../trainEligibility';
 import type { TrainInfo } from '../types';
 import type { TimeMode } from './TimeSelector';
 import { TrainListSkeleton } from './TrainListSkeleton';
@@ -78,15 +82,19 @@ export function addMinutes(time: string, minutes: number): string {
 
 function timeToMinutes(time: string): number {
     const [h, m] = time.split(':').map(Number);
-    return h * 60 + m;
+    return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : 24 * 60;
 }
 
 function getEffectiveDepartureMinutes(train: TrainInfo): number {
-    return timeToMinutes(train.departureTime) + (train.delay ?? 0);
+    return (
+        timeToMinutes(train.departureTime) +
+        (canBoardTrain(train) ? (train.delay ?? 0) : 0)
+    );
 }
 
 /** Calculate trip duration in minutes between two HH:mm strings */
 function getTripMinutes(departure: string, arrival: string): number {
+    if (departure === '--:--' || arrival === '--:--') return NaN;
     const [dh, dm] = departure.split(':').map(Number);
     const [ah, am] = arrival.split(':').map(Number);
     let diff = ah * 60 + am - (dh * 60 + dm);
@@ -95,6 +103,7 @@ function getTripMinutes(departure: string, arrival: string): number {
 }
 
 function formatDuration(minutes: number): string {
+    if (!Number.isFinite(minutes)) return '—';
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
     if (h === 0) return `${m}m`;
@@ -115,9 +124,30 @@ export function buildDisplayState(
         timeMode === 'arrival'
             ? (train: TrainInfo) => timeToMinutes(train.arrivalTime)
             : getEffectiveDepartureMinutes;
-    const orderedTrains = [...trains].sort(
-        (a, b) => getComparisonMinutes(a) - getComparisonMinutes(b)
-    );
+    const orderedTrains = trains
+        .filter((train) => canBoardTrain(train) || isJourneyCancelled(train))
+        .sort((a, b) => getComparisonMinutes(a) - getComparisonMinutes(b));
+
+    function result(
+        window: TrainInfo[],
+        candidates: TrainInfo[],
+        preferLast = false
+    ) {
+        const eligible = window.filter(canBoardTrain);
+        const fallback = candidates.filter(canBoardTrain);
+        const recommendedTrain =
+            (preferLast
+                ? (eligible.at(-1) ?? fallback.at(-1))
+                : (eligible[0] ?? fallback[0])) ?? null;
+        const displayTrains =
+            recommendedTrain && !window.includes(recommendedTrain)
+                ? [...window, recommendedTrain].sort(
+                      (a, b) =>
+                          getComparisonMinutes(a) - getComparisonMinutes(b)
+                  )
+                : window;
+        return { displayTrains, recommendedTrain };
+    }
 
     if (timeMode === 'arrival') {
         const firstLateArrivalIndex = orderedTrains.findIndex(
@@ -130,10 +160,7 @@ export function buildDisplayState(
         if (latestArrivalIndex === -1) {
             const displayTrains = orderedTrains.slice(0, 3);
 
-            return {
-                displayTrains,
-                recommendedTrain: displayTrains[0] ?? null,
-            };
+            return result(displayTrains, orderedTrains);
         }
 
         const start = Math.max(0, latestArrivalIndex - 2);
@@ -142,30 +169,38 @@ export function buildDisplayState(
             latestArrivalIndex + 1
         );
 
-        return {
+        return result(
             displayTrains,
-            recommendedTrain: displayTrains[displayTrains.length - 1] ?? null,
-        };
+            orderedTrains.slice(0, latestArrivalIndex + 1),
+            true
+        );
     }
     const nextCatchableTrainIndex = orderedTrains.findIndex(
-        (train) => getEffectiveDepartureMinutes(train) >= targetTimeMinutes
+        (train) =>
+            getEffectiveDepartureMinutes(train) >= targetTimeMinutes ||
+            (timeMode !== 'lastTrain' &&
+                isJourneyCancelled(train) &&
+                getEffectiveDepartureMinutes(train) >= targetTimeMinutes - 15)
     );
 
     let displayTrains: TrainInfo[] = [];
-    let recommendedTrain: TrainInfo | null = null;
 
     if (nextCatchableTrainIndex === -1) {
         displayTrains = orderedTrains.slice(-3);
-        recommendedTrain = displayTrains[displayTrains.length - 1] ?? null;
     } else {
         displayTrains = orderedTrains.slice(
             nextCatchableTrainIndex,
             nextCatchableTrainIndex + 3
         );
-        recommendedTrain = displayTrains[0] ?? null;
     }
 
-    return { displayTrains, recommendedTrain };
+    return result(
+        displayTrains,
+        nextCatchableTrainIndex === -1
+            ? orderedTrains
+            : orderedTrains.slice(nextCatchableTrainIndex),
+        nextCatchableTrainIndex === -1
+    );
 }
 
 interface TrainListProps {
@@ -179,7 +214,7 @@ interface TrainListProps {
     time: string;
     timeMode: TimeMode;
     electronicTicketOnly: boolean;
-    onSelect: (train: TrainInfo) => void;
+    onSelect: (train: TrainInfo | null) => void;
     selectedTrainNo: string | null;
     refreshLiveNonce?: number;
     onRefreshingLiveChange?: (isRefreshing: boolean) => void;
@@ -257,6 +292,13 @@ export function TrainList({
                         return;
                     }
 
+                    const currentSelection = res.trains.find(
+                        (train) =>
+                            train.trainNo ===
+                                selectionRef.current.selectedTrainNo &&
+                            canBoardTrain(train)
+                    );
+                    selectionRef.current.onSelect(currentSelection ?? null);
                     setAllTrains(res.trains);
                     lastFetchTimeRef.current = Date.now();
 
@@ -344,9 +386,10 @@ export function TrainList({
         const selected =
             displayTrains.find(
                 (train) =>
-                    train.trainNo === selectionRef.current.selectedTrainNo
+                    train.trainNo === selectionRef.current.selectedTrainNo &&
+                    canBoardTrain(train)
             ) ?? recommendedTrain;
-        if (selected) selectionRef.current.onSelect(selected);
+        selectionRef.current.onSelect(selected);
     }, [displayTrains, recommendedTrain]);
 
     useEffect(() => {
@@ -362,7 +405,7 @@ export function TrainList({
                 messageTemplate: widgetMessageTemplate,
                 electronicTicketOnly,
                 language,
-                trains: allTrains,
+                trains: allTrains.filter(canBoardTrain),
                 fetchedAt: Date.now(),
             }),
         }).catch(() => {});
@@ -408,9 +451,11 @@ export function TrainList({
                 <div className='train-list-container'>
                     {displayTrains.map((train) => {
                         const trainData = train as TrainInfo;
+                        const cancelled = isJourneyCancelled(trainData);
                         const isSelected =
-                            trainData.trainNo === selectedTrainNo;
-                        const isDelayed = (trainData.delay ?? 0) > 0;
+                            !cancelled && trainData.trainNo === selectedTrainNo;
+                        const isDelayed =
+                            !cancelled && (trainData.delay ?? 0) > 0;
                         const tripMin = getTripMinutes(
                             trainData.departureTime,
                             trainData.arrivalTime
@@ -433,7 +478,9 @@ export function TrainList({
                             ? t('train.delayedBy', {
                                   minutes: trainData.delay ?? 0,
                               })
-                            : t('train.onTime');
+                            : trainData.status === 'unknown'
+                              ? t('train.liveUnknown')
+                              : t('train.onTime');
                         const trainLabel = [
                             isSelected ? t('train.selected') : '',
                             `${trainType} ${trainData.trainNo}`,
@@ -443,12 +490,14 @@ export function TrainList({
                             t('train.arrivalAt', {
                                 time: trainData.arrivalTime,
                             }),
-                            t('train.duration', {
-                                duration: formatDuration(tripMin),
-                            }),
+                            cancelled
+                                ? ''
+                                : t('train.duration', {
+                                      duration: formatDuration(tripMin),
+                                  }),
                             price ? t('train.fare', { price }) : '',
                             tripLine ?? '',
-                            delayStatus,
+                            cancelled ? t('train.cancelled') : delayStatus,
                         ]
                             .filter(Boolean)
                             .join(language === 'en' ? ', ' : '，');
@@ -457,7 +506,8 @@ export function TrainList({
                             <button
                                 key={trainData.trainNo}
                                 type='button'
-                                className={`card-panel clickable-item train-card ${isSelected ? 'selected' : ''}`}
+                                className={`card-panel clickable-item train-card ${isSelected ? 'selected' : ''} ${cancelled ? 'train-card-cancelled' : ''}`}
+                                disabled={cancelled}
                                 onClick={() => {
                                     selectionFeedback();
                                     onSelect(trainData);
@@ -490,11 +540,19 @@ export function TrainList({
                                         </span>
                                     </span>
                                     <div className='train-card-separator'>
-                                        <span className='train-card-line' />
-                                        <span className='train-card-trip-time'>
-                                            {formatDuration(tripMin)}
+                                        {!cancelled && (
+                                            <span className='train-card-line' />
+                                        )}
+                                        <span
+                                            className={`train-card-trip-time ${cancelled ? 'train-card-service' : ''}`}
+                                        >
+                                            {cancelled
+                                                ? t('train.cancelled')
+                                                : formatDuration(tripMin)}
                                         </span>
-                                        <span className='train-card-line' />
+                                        {!cancelled && (
+                                            <span className='train-card-line' />
+                                        )}
                                     </div>
                                     <span
                                         className={`train-card-time-cell ${isDelayed ? 'delayed' : ''}`}

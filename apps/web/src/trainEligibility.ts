@@ -1,5 +1,22 @@
 import type { TrainInfo } from './types';
 
+export function isJourneyCancelled(train: TrainInfo): boolean {
+    return (
+        train.status === 'cancelled' ||
+        ['full', 'origin-stop', 'destination-stop'].includes(
+            train.suspension ?? ''
+        )
+    );
+}
+
+export function canBoardTrain(train: TrainInfo): boolean {
+    return (
+        !isJourneyCancelled(train) &&
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(train.departureTime) &&
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(train.arrivalTime)
+    );
+}
+
 const ELECTRONIC_TICKET_UNSUPPORTED_TRAIN_MARKERS = [
     '觀光',
     '團體',

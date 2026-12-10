@@ -127,6 +127,10 @@
     .train-card-arrival-time {
         color: var(--color-text);
     }
+    .train-card-cancelled .train-card-departure-time,
+    .train-card-cancelled .train-card-arrival-time {
+        color: var(--color-text-dim);
+    }
     .train-list-container {
         padding-inline: 0;
     }

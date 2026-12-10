@@ -94,7 +94,7 @@
     border-bottom: 0;
 }
 
-.train-card:hover {
+.train-card:hover:not(:disabled) {
     background: var(--color-hover);
     box-shadow: var(--shadow-surface-hover);
 }
@@ -104,7 +104,7 @@
     box-shadow: var(--shadow-surface-selected);
 }
 
-.train-card:active {
+.train-card:active:not(:disabled) {
     transform: scale(0.96);
 }
 
@@ -279,4 +279,16 @@
     width: calc(var(--space-8) + var(--space-10));
     height: var(--space-6);
     line-height: var(--space-6);
+}
+
+.train-card-cancelled .train-card-departure-time,
+.train-card-cancelled .train-card-arrival-time {
+    color: var(--color-text-dim);
+}
+.train-card-cancelled .train-card-separator {
+    justify-content: center;
+}
+.train-card-cancelled .train-card-service {
+    color: var(--color-text);
+    font-weight: var(--font-semibold);
 }

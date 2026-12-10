@@ -116,12 +116,12 @@ test('refetches an empty national snapshot and repairs its empty route', async (
     try {
         expect(
             await ensureRouteTimetable(db.env, date, '1210', '1000')
-        ).toEqual([train]);
+        ).toEqual([{ ...train, SuspendedStationNames: [] }]);
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(
             (await getCachedRouteTimetable(db.env, date, '1210', '1000'))
                 .timetables
-        ).toEqual([train]);
+        ).toEqual([{ ...train, SuspendedStationNames: [] }]);
         expect(JSON.parse(db.rows.get(dailyKey)!.data)).toEqual([train]);
     } finally {
         fetch.mockRestore();

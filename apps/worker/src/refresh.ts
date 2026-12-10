@@ -1,5 +1,6 @@
 import {
     getSnapshot,
+    getSnapshotFetchedAt,
     getTopRouteInterests,
     hasAnyRecentRouteTimeInterest,
     hasRecentRelatedRouteTimeInterest,
@@ -261,6 +262,11 @@ export function filterRouteTimetables(
             routeTimetables.push({
                 ...timetable,
                 StopTimes: [originStop, destStop],
+                SuspendedStationNames:
+                    timetable.SuspendedStationNames ??
+                    stops
+                        .filter((stop) => stop.SuspendedFlag === 1)
+                        .map((stop) => stop.StationName.Zh_tw),
             });
         }
     }
@@ -505,7 +511,8 @@ async function deriveRouteFromDailySnapshot(
             env,
             routeTimetableKey(date, origin, dest),
             timetables,
-            null
+            null,
+            snapshot.fetched_at
         );
     } catch (error) {
         console.error('Failed to cache derived route timetable:', error);
@@ -524,11 +531,24 @@ export async function getCachedRouteTimetable(
     origin: string,
     dest: string
 ): Promise<CachedRouteTimetable> {
-    const routeSnapshot = await getSnapshot<TDXFullTimetable[]>(
-        env,
-        routeTimetableKey(date, origin, dest)
+    const [routeSnapshot, dailyFetchedAt] = await Promise.all([
+        getSnapshot<TDXFullTimetable[]>(
+            env,
+            routeTimetableKey(date, origin, dest)
+        ),
+        getSnapshotFetchedAt(env, timetableKey(date)),
+    ]);
+    // Rebuild derived routes when the daily source changes or stop context is absent.
+    const routeHasServiceContext = routeSnapshot?.data.every(
+        (train) => train.SuspendedStationNames !== undefined
     );
-    if (routeSnapshot && routeSnapshot.data.length > 0) {
+    if (
+        routeSnapshot &&
+        routeSnapshot.data.length > 0 &&
+        (!dailyFetchedAt ||
+            (routeHasServiceContext &&
+                routeSnapshot.fetched_at >= dailyFetchedAt))
+    ) {
         return {
             timetables: routeSnapshot.data,
             cacheStatus: 'hit',
@@ -543,6 +563,7 @@ export async function getCachedRouteTimetable(
     if (dailySnapshot && dailySnapshot.data.length > 0) {
         if (
             routeSnapshot &&
+            routeHasServiceContext &&
             Date.parse(routeSnapshot.fetched_at) >=
                 Date.parse(dailySnapshot.fetched_at)
         ) {
@@ -559,6 +580,14 @@ export async function getCachedRouteTimetable(
             dest,
             dailySnapshot
         );
+    }
+
+    if (routeSnapshot && routeSnapshot.data.length > 0) {
+        return {
+            timetables: routeSnapshot.data,
+            cacheStatus: 'hit',
+            snapshotFetchedAt: routeSnapshot.fetched_at,
+        };
     }
 
     return {
