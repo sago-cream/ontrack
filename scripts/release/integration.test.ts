@@ -7,21 +7,23 @@ import {
     writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 
-test('preparation produces a checked bilingual candidate and rejects a reused version', () => {
+test('preparation workflow accepts an omitted version and rejects a reused version', () => {
     const root = mkdtempSync(join(tmpdir(), 'ontrack-prepare-test-'));
     const script = resolve('scripts/release/prepare.ts');
     const check = resolve('scripts/release/cli.ts');
-    const run = (args: string[]) => {
+    const run = (args: string[], env: Record<string, string> = {}) => {
         const result = Bun.spawnSync(args, {
             cwd: root,
             env: {
                 ...process.env,
+                PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH || ''}`,
                 GITHUB_OUTPUT: '',
                 GITHUB_ENV: '',
                 RELEASE_SOURCE_SHA: '',
+                ...env,
             },
             stdout: 'pipe',
             stderr: 'pipe',
@@ -30,6 +32,22 @@ test('preparation produces a checked bilingual candidate and rejects a reused ve
         return result.stdout.toString().trim();
     };
     try {
+        mkdirSync(join(root, 'scripts/release'), { recursive: true });
+        for (const name of ['prepare.ts', 'core.ts']) {
+            cpSync(
+                `scripts/release/${name}`,
+                join(root, 'scripts/release', name)
+            );
+        }
+        const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
+        writeFileSync(
+            join(root, 'package.json'),
+            JSON.stringify({
+                scripts: {
+                    'release:prepare': packageJson.scripts['release:prepare'],
+                },
+            })
+        );
         mkdirSync(join(root, 'release/changes'), { recursive: true });
         mkdirSync(join(root, 'apps/ios/OnTrack.xcodeproj'), {
             recursive: true,
@@ -74,7 +92,22 @@ test('preparation produces a checked bilingual candidate and rejects a reused ve
             '-m',
             'feat(trains): show cancellations (#58)',
         ]);
-        run([process.execPath, script]);
+        const invocation = readFileSync(
+            '.github/workflows/release-prepare.yml',
+            'utf8'
+        )
+            .split('\n')
+            .find(
+                (line) =>
+                    line.trim().startsWith('bun ') &&
+                    line.includes('"$RELEASE_VERSION" "$RELEASE_PLATFORMS"')
+            )
+            ?.trim();
+        expect(invocation).toBeDefined();
+        run(['bash', '-e', '-c', invocation!], {
+            RELEASE_VERSION: '',
+            RELEASE_PLATFORMS: 'ios',
+        });
         const candidate = JSON.parse(
             readFileSync(join(root, 'release/candidate.json'), 'utf8')
         );
