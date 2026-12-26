@@ -8,5 +8,5 @@ export ANDROID_SHOWCASE_MODE=0
 python3 "$ANDROID_ROOT_DIR/scripts/android-store-check.py"
 "$ANDROID_ROOT_DIR/scripts/android-check.sh"
 android_gradle :app:assembleDebug :app:bundleRelease :app:lintRelease
-"$ANDROID_ROOT_DIR/scripts/android-verify-bundle.sh" allow-unsigned
+ANDROID_AAB_PATH="" "$ANDROID_ROOT_DIR/scripts/android-verify-bundle.sh" allow-unsigned
 echo "Debug APK and unsigned release candidate verified; the candidate cannot be uploaded to Play."
