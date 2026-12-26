@@ -1,8 +1,7 @@
 import Foundation
 
-@main
 enum ScheduleAcquisitionTests {
-    static func main() async throws {
+    static func run() async throws {
         try await returnsReadyScheduleWithoutRetry()
         try await retriesWarmingForegroundSchedule()
         try await stopsAfterWidgetRetryBudget()

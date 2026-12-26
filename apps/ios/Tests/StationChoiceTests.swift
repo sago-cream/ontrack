@@ -1,8 +1,7 @@
 import Foundation
 
-@main
 enum StationChoiceTests {
-    static func main() {
+    static func run() {
         hidesCircularTaipeiUntilExplicitlySearched()
         deduplicatesRecommendationAndHistoryRows()
         normalizesLocatedCircularTaipei()
