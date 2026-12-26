@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 
-import worker from '../src/index';
+import worker, { shouldRefreshLiveBoardForCron } from '../src/index';
 import { TDXServiceError } from '../src/tdx';
 import type { Env, Station } from '../src/types';
 
@@ -401,4 +401,18 @@ describe('Android API access', () => {
             expect(state.prepareCalls).toBe(0);
         });
     }
+});
+
+test('live refresh follows Taipei weekday and weekend windows', () => {
+    const due = (time: string) =>
+        shouldRefreshLiveBoardForCron(new Date(time + '+08:00'));
+
+    expect(due('2026-07-06T07:10')).toBeTrue();
+    expect(due('2026-07-06T17:20')).toBeTrue();
+    expect(due('2026-07-06T14:10')).toBeFalse();
+    expect(due('2026-07-06T14:30')).toBeTrue();
+    expect(due('2026-07-04T07:30')).toBeFalse();
+    expect(due('2026-07-04T08:00')).toBeTrue();
+    expect(due('2026-07-04T17:10')).toBeFalse();
+    expect(due('2026-07-04T17:30')).toBeTrue();
 });
