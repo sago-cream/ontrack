@@ -7,13 +7,15 @@ import {
     renderShareMessageTemplate,
 } from '../shareMessage';
 import { canBoardTrain } from '../trainEligibility';
-import type { TrainInfo } from '../types';
+import type { Station, TrainInfo } from '../types';
 import type { TimeMode } from './TimeSelector';
 import { addMinutes, parseTrainType, TrainList } from './TrainList';
+import { TransferPlanner } from './TransferPlanner';
 
 import './TrainBoardingPanel.css';
 
 interface TrainBoardingPanelProps {
+    stations: Station[];
     appearanceMode: AppearanceMode;
     canLoadSchedule: boolean;
     originId: string;
@@ -38,6 +40,7 @@ function getAdjustedArrivalTime(train: TrainInfo) {
 }
 
 export function TrainBoardingPanel({
+    stations,
     appearanceMode,
     canLoadSchedule,
     originId,
@@ -127,12 +130,28 @@ export function TrainBoardingPanel({
             aria-labelledby='train-boarding-title'
         >
             <div className='train-boarding-section'>
-                <h2
-                    id='train-boarding-title'
-                    className='train-boarding-heading'
-                >
-                    {t('train.shareInfo')}
-                </h2>
+                <div className='boarding-heading-row'>
+                    <h2
+                        id='train-boarding-title'
+                        className='train-boarding-heading'
+                    >
+                        {t('train.shareInfo')}
+                    </h2>
+                    {canLoadSchedule &&
+                        originId !== destId &&
+                        stations.length > 2 && (
+                            <TransferPlanner
+                                key={originId + ':' + destId + ':' + date}
+                                stations={stations}
+                                originId={originId}
+                                destId={destId}
+                                date={date}
+                                time={time}
+                                mode={timeMode}
+                                ticketOnly={electronicTicketOnly}
+                            />
+                        )}
+                </div>
 
                 <div className='train-boarding-summary'>
                     <div className='train-boarding-copy'>

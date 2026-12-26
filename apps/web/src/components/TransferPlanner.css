@@ -1,0 +1,155 @@
+.boarding-heading-row,
+.transfer-row,
+.transfer-launch,
+.transfer-tabs,
+.transfer-radar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.boarding-heading-row,
+.transfer-row {
+    justify-content: space-between;
+}
+.transfer-launch {
+    color: var(--color-primary);
+    font-weight: var(--font-medium);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-pill);
+    background: var(--color-primary-subtle);
+    min-height: var(--space-8);
+    font-size: var(--text-sm);
+}
+.transfer-sheet {
+    max-width: var(--content-mobile);
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+.transfer-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    overflow: auto;
+    overscroll-behavior: contain;
+    font-size: var(--text-sm);
+    background: var(--color-bg);
+}
+.transfer-content > * {
+    flex-shrink: 0;
+}
+.transfer-content small {
+    color: var(--color-text-dim);
+}
+.transfer-content select {
+    min-height: var(--size-touch);
+    max-width: 70%;
+    flex: 1;
+    background: var(--color-bg-light);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding-inline: var(--space-3);
+    font: inherit;
+    color: inherit;
+}
+.transfer-content input {
+    accent-color: var(--color-primary);
+    min-width: 0;
+    flex: 1;
+}
+.transfer-tabs {
+    gap: 0;
+    border-radius: var(--radius-lg);
+    background: var(--color-hover);
+    padding: var(--space-1);
+}
+.transfer-tabs button {
+    flex: 1;
+    min-height: var(--size-touch);
+    font-size: var(--text-xs);
+    padding: 0;
+    border-radius: var(--radius-md);
+    color: var(--color-text-dim);
+}
+.transfer-tabs [aria-pressed='true'] {
+    color: var(--color-primary);
+    background: var(--color-bg-light);
+    box-shadow: var(--shadow-surface);
+}
+.transfer-trip {
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-light);
+    box-shadow: var(--shadow-surface);
+    padding: var(--space-4);
+}
+.transfer-trip summary {
+    cursor: pointer;
+    display: grid;
+    gap: var(--space-2);
+}
+.transfer-trip[open] {
+    box-shadow: var(--shadow-surface-selected);
+}
+.transfer-trip strong {
+    font-size: var(--text-lg);
+}
+.transfer-trip b {
+    color: var(--color-primary);
+}
+.transfer-trip .tight {
+    color: var(--color-danger);
+}
+.transfer-trip p {
+    margin: var(--space-3) 0;
+    color: var(--color-text-dim);
+}
+.transfer-track {
+    display: flex;
+    height: var(--space-3);
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+}
+.transfer-track i {
+    background: var(--color-primary);
+}
+.transfer-track i:nth-child(2) {
+    background: repeating-linear-gradient(
+        120deg,
+        var(--color-border-strong) 0 3px,
+        transparent 3px 5px
+    );
+}
+.transfer-track i:last-child {
+    background: var(--color-text-dim);
+}
+.transfer-radar {
+    flex-wrap: wrap;
+    background: var(--color-primary-subtle);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+}
+.transfer-radar strong {
+    font-size: var(--text-xl);
+    color: var(--color-primary);
+}
+.transfer-radar small {
+    width: 100%;
+}
+.transfer-comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--color-primary-subtle);
+    border-radius: var(--radius-lg);
+    padding: var(--space-3);
+}
+.transfer-comparison div {
+    display: grid;
+    gap: var(--space-1);
+    text-align: center;
+}
+.transfer-comparison div + div {
+    border-left: 1px solid var(--color-border);
+}
+.transfer-comparison strong {
+    font-size: var(--text-base);
+}

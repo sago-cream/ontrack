@@ -161,3 +161,31 @@ export function withServiceScenario(
         }),
     };
 }
+
+// Both halves of a showcase connection must have independent train numbers.
+export function storyTransferLeg(
+    schedule: ScheduleResponse,
+    leg: 'first' | 'second'
+) {
+    const times =
+        leg === 'first'
+            ? [
+                  ['09:45', '09:55'],
+                  ['10:05', '10:15'],
+              ]
+            : [
+                  ['10:02', '11:45'],
+                  ['10:26', '12:05'],
+                  ['10:55', '12:40'],
+              ];
+    return {
+        ...schedule,
+        trains: times.map(([departureTime, arrivalTime], i) => ({
+            ...schedule.trains[0],
+            trainNo: String((leg === 'first' ? 1100 : 130) + i),
+            departureTime,
+            arrivalTime,
+            trainType: leg === 'first' ? '區間' : '自強',
+        })),
+    };
+}

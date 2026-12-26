@@ -461,6 +461,7 @@ function App() {
                     </section>
 
                     <TrainBoardingPanel
+                        stations={stations}
                         canLoadSchedule={canLoadSchedule}
                         originId={originId}
                         destId={destId}
