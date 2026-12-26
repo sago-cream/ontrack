@@ -2,6 +2,8 @@ import { expect, spyOn, test } from 'bun:test';
 
 import {
     ensureRouteTimetable,
+    ensureStations,
+    refreshStations,
     ensureTimetable,
     getCachedRouteTimetable,
     refreshTimetable,
@@ -27,7 +29,7 @@ const train: TDXFullTimetable = {
     })),
 };
 
-function row(key: string, data: TDXFullTimetable[], fetchedAt: string) {
+function row(key: string, data: unknown[], fetchedAt: string) {
     return {
         key,
         data: JSON.stringify(data),
@@ -69,6 +71,41 @@ function database(initialRows: ReturnType<typeof row>[]) {
     } as unknown as D1Database;
     return { env: { DB: db } as Env, rows, writes: () => writes };
 }
+
+test('an empty station response cannot overwrite the catalog', async () => {
+    const existing = row('stations', [{ id: '1000' }], '2026-11-23T19:50:00Z');
+    const db = database([existing]);
+    const fetch = spyOn(globalThis, 'fetch');
+    try {
+        for (const payload of [{}, [], { Stations: [] }]) {
+            fetch.mockResolvedValueOnce(Response.json(payload));
+            await expect(refreshStations(db.env)).rejects.toMatchObject({
+                kind: 'invalid-response',
+            });
+        }
+        expect(db.writes()).toBe(0);
+        expect(db.rows.get('stations')).toEqual(existing);
+    } finally {
+        fetch.mockRestore();
+    }
+});
+
+test('repairs an empty station cache and reuses the result', async () => {
+    const db = database([row('stations', [], '2026-11-23T19:50:00Z')]);
+    const station = { StationID: '1000', StationName: { Zh_tw: '臺北' } };
+    const fetch = spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json({ Stations: [station] })
+    );
+    try {
+        const stations = await ensureStations(db.env);
+        expect(stations).toMatchObject([{ id: '1000', name: '臺北' }]);
+        expect(await ensureStations(db.env)).toEqual(stations);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(db.writes()).toBe(1);
+    } finally {
+        fetch.mockRestore();
+    }
+});
 
 for (const payload of [{ TrainTimetables: [] }, {}, { TrainTimetables: {} }]) {
     test(`rejects invalid national data without replacing a valid snapshot: ${JSON.stringify(payload)}`, async () => {

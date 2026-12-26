@@ -148,9 +148,16 @@ export async function refreshStations(env: Env) {
         }
     );
 
-    const stations = toStations(
-        Array.isArray(data) ? data : (data.Stations ?? [])
-    );
+    const catalog = Array.isArray(data) ? data : data?.Stations;
+    if (!Array.isArray(catalog) || catalog.length === 0) {
+        throw new TDXServiceError(
+            'invalid-response',
+            null,
+            'TDX returned no stations'
+        );
+    }
+
+    const stations = toStations(catalog);
     await upsertSnapshot(env, STATIONS_KEY, stations, null);
     return stations;
 }
@@ -463,7 +470,7 @@ export async function refreshLiveBoardForCron(env: Env, date = new Date()) {
 
 export async function ensureStations(env: Env) {
     const snapshot = await getSnapshot<Station[]>(env, STATIONS_KEY);
-    return snapshot?.data ?? refreshStations(env);
+    return snapshot?.data?.length ? snapshot.data : refreshStations(env);
 }
 
 export async function getLiveBoardSnapshot(env: Env) {
