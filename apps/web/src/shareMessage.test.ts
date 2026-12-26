@@ -24,8 +24,11 @@ describe('share message templates', () => {
         const values = getSampleShareMessageTemplateValues('en');
 
         expect(
-            renderShareMessageTemplate('Meet me at {{platform}}', values)
-        ).toBe('Meet me at {{platform}}');
+            renderShareMessageTemplate(
+                '{{destination}} {{platform}} {{constructor}} {{toString}}',
+                values
+            )
+        ).toBe('Taipei {{platform}} {{constructor}} {{toString}}');
     });
 
     test('migrates both legacy format settings', () => {
