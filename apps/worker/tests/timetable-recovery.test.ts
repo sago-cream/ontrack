@@ -4,6 +4,7 @@ import {
     ensureRouteTimetable,
     ensureTimetable,
     getCachedRouteTimetable,
+    refreshDailySnapshots,
     refreshTimetable,
     routeTimetableKey,
     timetableKey,
@@ -40,6 +41,7 @@ function row(key: string, data: TDXFullTimetable[], fetchedAt: string) {
 
 function database(initialRows: ReturnType<typeof row>[]) {
     const rows = new Map(initialRows.map((value) => [value.key, value]));
+    const reads: string[] = [];
     let writes = 0;
     const db = {
         prepare(query: string) {
@@ -48,7 +50,16 @@ function database(initialRows: ReturnType<typeof row>[]) {
                     return {
                         query,
                         args,
+                        async all() {
+                            if (!query.includes('from route_interest')) {
+                                throw new Error(query);
+                            }
+                            return {
+                                results: [{ origin: '1210', dest: '1000' }],
+                            };
+                        },
                         async first() {
+                            reads.push(String(args[0]));
                             return rows.get(String(args[0])) ?? null;
                         },
                     };
@@ -67,7 +78,7 @@ function database(initialRows: ReturnType<typeof row>[]) {
             }
         },
     } as unknown as D1Database;
-    return { env: { DB: db } as Env, rows, writes: () => writes };
+    return { env: { DB: db } as Env, rows, reads, writes: () => writes };
 }
 
 for (const payload of [{ TrainTimetables: [] }, {}, { TrainTimetables: {} }]) {
@@ -178,6 +189,46 @@ test('reuses a populated national snapshot without an upstream call', async () =
         ).toEqual([train]);
         expect(fetch).not.toHaveBeenCalled();
     } finally {
+        fetch.mockRestore();
+    }
+});
+
+test('prewarms each date from the persisted daily data and timestamp without rereading it', async () => {
+    const db = database([]);
+    const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+        if (String(url).includes('/Station?')) return Response.json([]);
+        const TrainNo = String(url).includes('/Today?') ? '1' : '2';
+        return Response.json({
+            TrainTimetables: [
+                { ...train, TrainInfo: { ...train.TrainInfo, TrainNo } },
+            ],
+        });
+    });
+    // Make a second timestamp allocation observable even within one millisecond.
+    const iso = Date.prototype.toISOString;
+    let tick = Date.now();
+    const clock = spyOn(Date.prototype, 'toISOString').mockImplementation(() =>
+        iso.call(new Date(tick++))
+    );
+    try {
+        await refreshDailySnapshots(db.env);
+        const daily = [...db.rows.values()].filter(({ key }) =>
+            key.startsWith('daily-timetable:')
+        );
+        expect(daily).toHaveLength(2);
+        expect(
+            db.reads.filter((key) => key.startsWith('daily-timetable:'))
+        ).toEqual([]);
+        for (const source of daily) {
+            const date = source.key.split(':')[1];
+            const route = db.rows.get(routeTimetableKey(date, '1210', '1000'))!;
+            expect(route.fetched_at).toBe(source.fetched_at);
+            expect(JSON.parse(route.data)).toEqual([
+                { ...JSON.parse(source.data)[0], SuspendedStationNames: [] },
+            ]);
+        }
+    } finally {
+        clock.mockRestore();
         fetch.mockRestore();
     }
 });

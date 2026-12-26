@@ -156,6 +156,10 @@ export async function refreshStations(env: Env) {
 }
 
 export async function refreshTimetable(env: Env, date = getTaipeiDate()) {
+    return (await refreshTimetableSnapshot(env, date)).data;
+}
+
+async function refreshTimetableSnapshot(env: Env, date: string) {
     const path =
         date === getTaipeiDate()
             ? 'v3/Rail/TRA/DailyTrainTimetable/Today'
@@ -176,8 +180,15 @@ export async function refreshTimetable(env: Env, date = getTaipeiDate()) {
         );
     }
 
-    await upsertSnapshot(env, timetableKey(date), timetables, null);
-    return timetables;
+    const key = timetableKey(date);
+    const fetchedAt = new Date().toISOString();
+    await upsertSnapshot(env, key, timetables, null, fetchedAt);
+    return {
+        key,
+        data: timetables,
+        last_modified: null,
+        fetched_at: fetchedAt,
+    };
 }
 
 async function refreshRouteFares(
@@ -531,12 +542,23 @@ export async function getCachedRouteTimetable(
     origin: string,
     dest: string
 ): Promise<CachedRouteTimetable> {
+    return resolveRouteTimetable(env, date, origin, dest);
+}
+
+async function resolveRouteTimetable(
+    env: Env,
+    date: string,
+    origin: string,
+    dest: string,
+    refreshedDaily?: Snapshot<TDXFullTimetable[]>
+): Promise<CachedRouteTimetable> {
     const [routeSnapshot, dailyFetchedAt] = await Promise.all([
         getSnapshot<TDXFullTimetable[]>(
             env,
             routeTimetableKey(date, origin, dest)
         ),
-        getSnapshotFetchedAt(env, timetableKey(date)),
+        refreshedDaily?.fetched_at ??
+            getSnapshotFetchedAt(env, timetableKey(date)),
     ]);
     // Rebuild derived routes when the daily source changes or stop context is absent.
     const routeHasServiceContext = routeSnapshot?.data.every(
@@ -556,10 +578,9 @@ export async function getCachedRouteTimetable(
         };
     }
 
-    const dailySnapshot = await getSnapshot<TDXFullTimetable[]>(
-        env,
-        timetableKey(date)
-    );
+    const dailySnapshot =
+        refreshedDaily ??
+        (await getSnapshot<TDXFullTimetable[]>(env, timetableKey(date)));
     if (dailySnapshot && dailySnapshot.data.length > 0) {
         if (
             routeSnapshot &&
@@ -632,10 +653,10 @@ export async function refreshDailySnapshots(env: Env) {
     const today = getTaipeiDate();
     const tomorrow = getNextTaipeiDate();
 
-    await Promise.all([
+    const [, todaySnapshot, tomorrowSnapshot] = await Promise.all([
         refreshStations(env),
-        refreshTimetable(env, today),
-        refreshTimetable(env, tomorrow),
+        refreshTimetableSnapshot(env, today),
+        refreshTimetableSnapshot(env, tomorrow),
         pruneSnapshots(
             env,
             getRoutePruneCutoffDate(),
@@ -645,9 +666,15 @@ export async function refreshDailySnapshots(env: Env) {
 
     const routes = await getTopRouteInterests(env, POPULAR_ROUTE_PREWARM_LIMIT);
     await Promise.all(
-        routes.flatMap((route) => [
-            getCachedRouteTimetable(env, today, route.origin, route.dest),
-            getCachedRouteTimetable(env, tomorrow, route.origin, route.dest),
+        routes.flatMap(({ origin, dest }) => [
+            resolveRouteTimetable(env, today, origin, dest, todaySnapshot),
+            resolveRouteTimetable(
+                env,
+                tomorrow,
+                origin,
+                dest,
+                tomorrowSnapshot
+            ),
         ])
     );
 }
