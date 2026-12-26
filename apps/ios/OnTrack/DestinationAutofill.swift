@@ -30,22 +30,6 @@ enum DestinationAutofill {
         )
     }
 
-    static func autoFillDestinationID(
-        originId: String,
-        recordsData: String,
-        legacyDestinationIDs: [String],
-        stations: [Station],
-        now: Date = Date()
-    ) -> String {
-        rankedDestinationIDs(
-            originId: originId,
-            excludedId: originId,
-            recordsData: recordsData,
-            legacyDestinationIDs: legacyDestinationIDs,
-            stations: stations,
-            now: now
-        ).first ?? ""
-    }
 
     static func historyDestinationIDs(
         recordsData: String,

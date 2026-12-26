@@ -56,12 +56,6 @@
     white-space: nowrap;
 }
 
-.time-selector-trigger-date {
-    color: var(--color-text-dim);
-    font-size: var(--text-xs);
-    font-weight: var(--font-medium);
-}
-
 .time-selector-trigger svg {
     width: var(--size-icon);
     height: var(--size-icon);

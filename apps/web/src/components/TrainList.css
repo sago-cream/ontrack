@@ -261,26 +261,6 @@
     font-size: var(--text-base);
 }
 
-.skeleton-arrow {
-    opacity: 0.3;
-    width: 1rem;
-    height: 1rem;
-    line-height: 1rem;
-    font-size: var(--text-base);
-}
-
-.skeleton-details {
-    width: calc(var(--space-15) * 2);
-    height: var(--space-3);
-    line-height: var(--space-3);
-}
-
-.skeleton-badge {
-    width: calc(var(--space-8) + var(--space-10));
-    height: var(--space-6);
-    line-height: var(--space-6);
-}
-
 .train-card-cancelled .train-card-departure-time,
 .train-card-cancelled .train-card-arrival-time {
     color: var(--color-text-dim);
