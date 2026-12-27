@@ -925,18 +925,10 @@ enum AppText {
     static var sageTheme: String { isZh ? "鼠尾草" : "Sage" }
     static var amethystTheme: String { isZh ? "紫水晶" : "Amethyst" }
     static var emberTheme: String { isZh ? "餘燼" : "Ember" }
-    static var defaultMessageFormat: String { isZh ? "預設訊息格式" : "Default message format" }
-    static var trainFilters: String { isZh ? "列車篩選" : "Train filters" }
-    static var electronicTicketOnly: String {
-        isZh
-            ? "使用電子票證（僅顯示可搭班次）"
-            : "Use a fare card (eligible trains only)"
-    }
-    static func transferFareNote(usingCard: Bool) -> String {
-        if usingCard {
-            return isZh ? "不出站轉乘，按全程估算。若搭自強號，前 50 公里按區間車票價，超出部分按自強號票價。" : "Stay inside the gates for a single fare. If you take a Tze-Chiang, we estimate the first 50 km of the trip at the local rate and the rest at the express rate."
-        }
-        return isZh ? "轉乘票價依各段車種及里程估算。" : "Transfer fares are estimated from the train type and distance of each leg."
+    static var preferences: String { isZh ? "偏好設定" : "Preferences" }
+    static var electronicTicketOnly: String { isZh ? "使用電子票證" : "Use a fare card" }
+    static var cardFareNote: String {
+        isZh ? "開啟後僅顯示可刷卡的車種，並估算刷卡票價。" : "Show only eligible trains and estimate fares at card rates."
     }
     static var arrivalOnlyMessageFormat: String { isZh ? "抵達時間" : "Arrival only" }
     static var routeArrivalMessageFormat: String { isZh ? "路線與抵達" : "Route and arrival" }

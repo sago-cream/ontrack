@@ -61,14 +61,11 @@ export const translations = {
         'settings.appearanceSystem': '系統',
         'settings.appearanceLight': '亮色',
         'settings.appearanceDark': '暗色',
-        'settings.defaultMessageFormat': '預設訊息格式',
+        'settings.preferences': '偏好設定',
         'settings.messageFormatArrivalOnly': '抵達時間',
         'settings.messageFormatRouteArrival': '路線與抵達',
-        'settings.trainFilters': '列車篩選',
-        'settings.transferFareNote': '轉乘票價依各段車種及里程估算。',
-        'settings.cardFareNote':
-            '不出站轉乘，按全程估算。若搭自強號，前 50 公里按區間車票價，超出部分按自強號票價。',
-        'settings.electronicTicketOnly': '使用電子票證（僅顯示可搭班次）',
+        'settings.electronicTicketOnly': '使用電子票證',
+        'settings.cardFareNote': '開啟後僅顯示可刷卡的車種，並估算刷卡票價。',
         'settings.customizeMessage': '自訂分享訊息',
         'settings.messageEditorTitle': '分享訊息',
         'settings.messageEditorIntro':
@@ -318,16 +315,12 @@ export const translations = {
         'settings.appearanceSystem': 'System',
         'settings.appearanceLight': 'Light',
         'settings.appearanceDark': 'Dark',
-        'settings.defaultMessageFormat': 'Default message format',
+        'settings.preferences': 'Preferences',
         'settings.messageFormatArrivalOnly': 'Arrival only',
         'settings.messageFormatRouteArrival': 'Route and arrival',
-        'settings.trainFilters': 'Train filters',
-        'settings.transferFareNote':
-            'Transfer fares are estimated from the train type and distance of each leg.',
+        'settings.electronicTicketOnly': 'Use a fare card',
         'settings.cardFareNote':
-            'Stay inside the gates for a single fare. If you take a Tze-Chiang, we estimate the first 50 km of the trip at the local rate and the rest at the express rate.',
-        'settings.electronicTicketOnly':
-            'Use fare card prices and eligible trains only',
+            'Show only eligible trains and estimate fares at card rates.',
         'settings.customizeMessage': 'Customize share message',
         'settings.messageEditorTitle': 'Share Message',
         'settings.messageEditorIntro':

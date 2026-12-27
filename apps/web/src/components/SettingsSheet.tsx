@@ -326,31 +326,12 @@ export function SettingsSheet({
 
                         <div className='settings-divider' />
 
-                        <SettingsOptionGroup
-                            title={t('settings.defaultMessageFormat')}
-                        >
+                        <SettingsOptionGroup title={t('settings.preferences')}>
                             <SettingsNavigationButton
                                 label={t('settings.customizeMessage')}
                                 detail={messagePreview}
                                 onClick={() => setPage('messageFormat')}
                             />
-                        </SettingsOptionGroup>
-
-                        <div className='settings-divider' />
-
-                        <SettingsOptionGroup title={t('settings.trainFilters')}>
-                            <SettingsToggle
-                                label={t('settings.electronicTicketOnly')}
-                                isEnabled={electronicTicketOnly}
-                                onChange={onElectronicTicketOnlyChange}
-                            />
-                            <small className='settings-fare-note'>
-                                {t(
-                                    electronicTicketOnly
-                                        ? 'settings.cardFareNote'
-                                        : 'settings.transferFareNote'
-                                )}
-                            </small>
                             <label className='settings-toggle'>
                                 {language === 'en'
                                     ? 'Minimum transfer time'
@@ -374,6 +355,14 @@ export function SettingsSheet({
                                     ))}
                                 </select>
                             </label>
+                            <SettingsToggle
+                                label={t('settings.electronicTicketOnly')}
+                                isEnabled={electronicTicketOnly}
+                                onChange={onElectronicTicketOnlyChange}
+                            />
+                            <small className='settings-fare-note'>
+                                {t('settings.cardFareNote')}
+                            </small>
                         </SettingsOptionGroup>
 
                         <div className='settings-divider' />
