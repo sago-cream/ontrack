@@ -1,6 +1,6 @@
 import {
     getSnapshot,
-    getSnapshotFetchedAt,
+    getSnapshotVersion,
     getTopRouteInterests,
     hasAnyRecentRouteTimeInterest,
     hasRecentRelatedRouteTimeInterest,
@@ -47,7 +47,10 @@ const LIVE_BOARD_MAX_AGE_SECONDS = {
     'shoulder': 30 * 60,
     'non-active': 60 * 60,
 } satisfies Record<LiveBoardActivityWindow, number>;
-const dailyTimetableRefreshes = new Map<string, Promise<TDXFullTimetable[]>>();
+const dailyTimetableRefreshes = new Map<
+    string,
+    Promise<Snapshot<TDXFullTimetable[]>>
+>();
 const routeFareRefreshes = new Map<string, Promise<TDXODFare[]>>();
 let liveBoardRefresh: Promise<DelaySnapshot> | null = null;
 let liveBoardAdmission: Promise<DelaySnapshot | null> | null = null;
@@ -156,6 +159,10 @@ export async function refreshStations(env: Env) {
 }
 
 export async function refreshTimetable(env: Env, date = getTaipeiDate()) {
+    return (await refreshTimetableSnapshot(env, date)).data;
+}
+
+async function refreshTimetableSnapshot(env: Env, date: string) {
     const path =
         date === getTaipeiDate()
             ? 'v3/Rail/TRA/DailyTrainTimetable/Today'
@@ -176,8 +183,18 @@ export async function refreshTimetable(env: Env, date = getTaipeiDate()) {
         );
     }
 
-    await upsertSnapshot(env, timetableKey(date), timetables, null);
-    return timetables;
+    const key = timetableKey(date);
+    const fetchedAt = new Date().toISOString();
+    // Timetables do not use HTTP validators. Store a unique source ID in
+    // last_modified so equal or out-of-order clocks cannot alias two writes.
+    const version = crypto.randomUUID();
+    await upsertSnapshot(env, key, timetables, version, fetchedAt);
+    return {
+        key,
+        data: timetables,
+        last_modified: version,
+        fetched_at: fetchedAt,
+    };
 }
 
 async function refreshRouteFares(
@@ -478,12 +495,16 @@ export function getSnapshotAgeSeconds(snapshot: Snapshot<unknown>) {
 }
 
 export async function ensureTimetable(env: Env, date: string) {
+    return (await ensureTimetableSnapshot(env, date)).data;
+}
+
+async function ensureTimetableSnapshot(env: Env, date: string) {
     const snapshot = await getSnapshot<TDXFullTimetable[]>(
         env,
         timetableKey(date)
     );
     if (snapshot && snapshot.data.length > 0) {
-        return snapshot.data;
+        return snapshot;
     }
 
     const existingRefresh = dailyTimetableRefreshes.get(date);
@@ -491,7 +512,7 @@ export async function ensureTimetable(env: Env, date: string) {
         return existingRefresh;
     }
 
-    const refresh = refreshTimetable(env, date).finally(() =>
+    const refresh = refreshTimetableSnapshot(env, date).finally(() =>
         dailyTimetableRefreshes.delete(date)
     );
     dailyTimetableRefreshes.set(date, refresh);
@@ -511,7 +532,7 @@ async function deriveRouteFromDailySnapshot(
             env,
             routeTimetableKey(date, origin, dest),
             timetables,
-            null,
+            snapshot.last_modified,
             snapshot.fetched_at
         );
     } catch (error) {
@@ -531,23 +552,40 @@ export async function getCachedRouteTimetable(
     origin: string,
     dest: string
 ): Promise<CachedRouteTimetable> {
-    const [routeSnapshot, dailyFetchedAt] = await Promise.all([
+    return resolveRouteTimetable(env, date, origin, dest);
+}
+
+async function resolveRouteTimetable(
+    env: Env,
+    date: string,
+    origin: string,
+    dest: string,
+    refreshedDaily?: Snapshot<TDXFullTimetable[]>
+): Promise<CachedRouteTimetable> {
+    const [routeSnapshot, source] = await Promise.all([
         getSnapshot<TDXFullTimetable[]>(
             env,
             routeTimetableKey(date, origin, dest)
         ),
-        getSnapshotFetchedAt(env, timetableKey(date)),
+        refreshedDaily ?? getSnapshotVersion(env, timetableKey(date)),
     ]);
     // Rebuild derived routes when the daily source changes or stop context is absent.
     const routeHasServiceContext = routeSnapshot?.data.every(
         (train) => train.SuspendedStationNames !== undefined
     );
+    const matches = (
+        daily: Pick<Snapshot<unknown>, 'last_modified' | 'fetched_at'>
+    ) =>
+        routeSnapshot &&
+        routeHasServiceContext &&
+        (daily.last_modified || routeSnapshot.last_modified
+            ? routeSnapshot.last_modified === daily.last_modified
+            : Date.parse(routeSnapshot.fetched_at) >=
+              Date.parse(daily.fetched_at));
     if (
         routeSnapshot &&
         routeSnapshot.data.length > 0 &&
-        (!dailyFetchedAt ||
-            (routeHasServiceContext &&
-                routeSnapshot.fetched_at >= dailyFetchedAt))
+        (!source || matches(source))
     ) {
         return {
             timetables: routeSnapshot.data,
@@ -556,17 +594,11 @@ export async function getCachedRouteTimetable(
         };
     }
 
-    const dailySnapshot = await getSnapshot<TDXFullTimetable[]>(
-        env,
-        timetableKey(date)
-    );
+    const dailySnapshot =
+        refreshedDaily ??
+        (await getSnapshot<TDXFullTimetable[]>(env, timetableKey(date)));
     if (dailySnapshot && dailySnapshot.data.length > 0) {
-        if (
-            routeSnapshot &&
-            routeHasServiceContext &&
-            Date.parse(routeSnapshot.fetched_at) >=
-                Date.parse(dailySnapshot.fetched_at)
-        ) {
+        if (routeSnapshot && matches(dailySnapshot)) {
             return {
                 timetables: routeSnapshot.data,
                 cacheStatus: 'hit',
@@ -608,17 +640,14 @@ export async function ensureRouteTimetable(
         return cached.timetables;
     }
 
-    const dailyTimetables = await ensureTimetable(env, date);
-    const routeTimetables = filterRouteTimetables(
-        dailyTimetables,
-        origin,
-        dest
-    );
+    const daily = await ensureTimetableSnapshot(env, date);
+    const routeTimetables = filterRouteTimetables(daily.data, origin, dest);
     await upsertSnapshot(
         env,
         routeTimetableKey(date, origin, dest),
         routeTimetables,
-        null
+        daily.last_modified,
+        daily.fetched_at
     );
     return routeTimetables;
 }
@@ -634,8 +663,8 @@ export async function refreshDailySnapshots(env: Env) {
 
     await Promise.all([
         refreshStations(env),
-        refreshTimetable(env, today),
-        refreshTimetable(env, tomorrow),
+        refreshTimetableSnapshot(env, today),
+        refreshTimetableSnapshot(env, tomorrow),
         pruneSnapshots(
             env,
             getRoutePruneCutoffDate(),
@@ -644,10 +673,21 @@ export async function refreshDailySnapshots(env: Env) {
     ]);
 
     const routes = await getTopRouteInterests(env, POPULAR_ROUTE_PREWARM_LIMIT);
+    if (!routes.length) return;
+    // A concurrent refresh may have committed since our fetch. Read the
+    // persisted winner once per date and share it across all popular routes.
     await Promise.all(
-        routes.flatMap((route) => [
-            getCachedRouteTimetable(env, today, route.origin, route.dest),
-            getCachedRouteTimetable(env, tomorrow, route.origin, route.dest),
-        ])
+        [today, tomorrow].map(async (date) => {
+            const daily = await getSnapshot<TDXFullTimetable[]>(
+                env,
+                timetableKey(date)
+            );
+            if (!daily?.data.length) return;
+            await Promise.all(
+                routes.map(({ origin, dest }) =>
+                    resolveRouteTimetable(env, date, origin, dest, daily)
+                )
+            );
+        })
     );
 }
