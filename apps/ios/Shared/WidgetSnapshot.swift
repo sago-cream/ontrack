@@ -2,15 +2,6 @@ import Foundation
 import WidgetKit
 
 extension TrainInfo {
-    func transferShareMessage(on date: Date, origin: Station, destination: Station) -> String? {
-        guard let change = transfer else { return nil }
-        return [
-            Formatters.scheduleDate.string(from: date),
-            "\(departureTime) \(origin.displayName) → \(change.reach) \(change.via) · \(change.first.serviceLabel)",
-            "\(change.leave) \(change.via) → \(arrivalTime) \(destination.displayName) · \(change.second.serviceLabel)",
-        ].joined(separator: "\n")
-    }
-
     fileprivate var serviceLabel: String {
         "\(TrainDisplay.trainType(trainType)) \(trainNo)"
     }
@@ -197,11 +188,7 @@ struct WidgetSnapshotProjection {
             originName: origin.displayName,
             destinationName: destination.displayName,
             delayMinutes: primaryTrain.delayMinutes,
-            shareMessage: selection.primary.transferShareMessage(
-                on: journeyDate ?? fetchedAt,
-                origin: origin,
-                destination: destination
-            ) ?? ShareMessageTemplate.message(
+            shareMessage: ShareMessageTemplate.message(
                 template: message.template,
                 legacyFormatRaw: message.legacyFormatRaw,
                 train: selection.primary,
