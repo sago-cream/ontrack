@@ -44,7 +44,8 @@ function splitIntoChunks(serialized: string) {
 
 export async function getSnapshot<T>(
     env: Env,
-    key: string
+    key: string,
+    retryReplacement = true
 ): Promise<Snapshot<T> | null> {
     const row = await env.DB.prepare(
         `
@@ -64,14 +65,20 @@ export async function getSnapshot<T>(
     if (row.storage_kind === 'chunked') {
         const { results } = await env.DB.prepare(
             `
-                select data
-                from tdx_snapshot_chunks
-                where snapshot_key = ?
+                select c.data
+                from tdx_snapshot_chunks c
+                join tdx_snapshots s on s.key = c.snapshot_key
+                where c.snapshot_key = ? and s.last_modified is ? and s.fetched_at = ?
                 order by chunk_index asc
             `
         )
-            .bind(key)
+            .bind(key, row.last_modified, row.fetched_at)
             .all<SnapshotChunkRow>();
+        // A replacement can land between the header and chunk queries.
+        if (results.length !== row.chunk_count) {
+            if (retryReplacement) return getSnapshot<T>(env, key, false);
+            throw new Error('Snapshot changed or incomplete during read');
+        }
         const serialized = results.map((chunk) => chunk.data).join('');
 
         return toSnapshot(row, JSON.parse(serialized) as T);
@@ -80,16 +87,12 @@ export async function getSnapshot<T>(
     return toSnapshot(row, JSON.parse(row.data) as T);
 }
 
-export async function getSnapshotFetchedAt(
-    env: Env,
-    key: string
-): Promise<string | null> {
-    const row = await env.DB.prepare(
-        'select fetched_at from tdx_snapshots where key = ?'
+export async function getSnapshotVersion(env: Env, key: string) {
+    return env.DB.prepare(
+        'select fetched_at, last_modified from tdx_snapshots where key = ?'
     )
         .bind(key)
-        .first<{ fetched_at: string }>();
-    return row?.fetched_at ?? null;
+        .first<Pick<SnapshotRow, 'fetched_at' | 'last_modified'>>();
 }
 
 export async function upsertSnapshot<T>(

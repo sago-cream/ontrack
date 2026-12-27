@@ -141,10 +141,9 @@ export function renderShareMessageTemplate(
     template: string,
     values: ShareMessageTemplateValues
 ) {
-    return template
-        .replace(/\{\{(\w+)\}\}/g, (match, token: string) =>
-            token in values ? values[token as ShareMessageToken] : match
-        )
+    return parseShareMessageTemplate(template)
+        .map((part) => (part.type === 'token' ? values[part.token] : part.value))
+        .join('')
         .trim();
 }
 

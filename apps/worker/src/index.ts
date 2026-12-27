@@ -1,6 +1,7 @@
 import { recordRouteInterest } from './d1';
 import {
     getManualLiveRefreshClientBucket,
+    isValidStationId,
     normalizeScheduleDate,
     resolveScheduleStations,
     shouldRefreshLiveBoardForManual,
@@ -247,19 +248,9 @@ function getRequestId(request: Request) {
     );
 }
 
-function shouldRefreshLiveBoardForCron(date: Date) {
-    const hour = date.getUTCHours();
-    const minute = date.getUTCMinutes();
-
-    if ((hour >= 6 && hour <= 8) || (hour >= 16 && hour <= 19)) {
-        return minute % 10 === 0;
-    }
-
-    if ((hour >= 9 && hour <= 15) || (hour >= 20 && hour <= 22)) {
-        return minute % 30 === 0;
-    }
-
-    return (hour <= 5 || hour === 23) && minute === 0;
+export function shouldRefreshLiveBoardForCron(date: Date) {
+    const { maxAgeSeconds } = getLiveBoardPolicy(date);
+    return (date.getUTCMinutes() * 60) % maxAgeSeconds === 0;
 }
 
 function shouldRefreshDailySnapshotsForCron(date: Date) {
@@ -275,12 +266,6 @@ function waitUntilLogged(
         task.catch((error) => {
             console.error(`${label} failed:`, error);
         })
-    );
-}
-
-function isValidStationId(id: unknown): id is string {
-    return (
-        typeof id === 'string' && /^[A-Z0-9-]+$/i.test(id) && id.length <= 10
     );
 }
 
@@ -737,7 +722,7 @@ export default {
         const refreshes: Promise<unknown>[] = [];
 
         if (shouldRefreshLiveBoardForCron(scheduledAt)) {
-            refreshes.push(refreshLiveBoardForCron(env));
+            refreshes.push(refreshLiveBoardForCron(env, scheduledAt));
         }
 
         if (shouldRefreshDailySnapshotsForCron(scheduledAt)) {
