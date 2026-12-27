@@ -1,5 +1,7 @@
 .train-card.transfer-card.timeline-trip {
     display: block;
+    position: relative;
+    isolation: isolate;
     padding: 12px 16px;
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -45,7 +47,21 @@
     color: var(--color-text);
     font-size: var(--text-sm);
 }
+/* Stretch the native toggle across the card, keeping stop disclosures independent. */
+.timeline-wait::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: var(--radius-lg);
+}
+.timeline-trip summary,
+.timeline-trip details[open] p {
+    position: relative;
+    z-index: 2;
+}
 .timeline-wait {
+    width: 100%;
     background: var(--color-bg-light);
     color: var(--color-primary);
     border-radius: var(--radius-md);

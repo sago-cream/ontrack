@@ -506,6 +506,14 @@ export function TrainList({
     ]);
     // A refresh should never expand a card the rider explicitly closed.
     const clearedFor = useRef<string | null>(null);
+    const [collapsedTrain, setCollapsedTrain] = useState<string | null>(null);
+    const focusToggle = useRef(false);
+    function restoreToggleFocus(button: HTMLButtonElement | null) {
+        if (button && focusToggle.current) {
+            button.focus({ preventScroll: true });
+            focusToggle.current = false;
+        }
+    }
     const searchKey = [
         timeMode,
         timeMode === 'now' ? '' : time,
@@ -522,6 +530,7 @@ export function TrainList({
             )
                 return;
             clearedFor.current = searchKey;
+            setCollapsedTrain(null);
             selectionRef.current.onSelect(null);
         }
         document.addEventListener('click', clearSelection);
@@ -704,11 +713,22 @@ export function TrainList({
                             .filter(Boolean)
                             .join(language === 'en' ? ', ' : '，');
 
-                        if (change && isSelected)
+                        if (
+                            change &&
+                            isSelected &&
+                            collapsedTrain !== train.trainNo
+                        )
                             return (
                                 <TransferTimeline
                                     key={train.trainNo}
                                     stationName={stationName}
+                                    toggleRef={restoreToggleFocus}
+                                    onCollapse={(event) => {
+                                        selectionFeedback();
+                                        focusToggle.current =
+                                            event.detail === 0;
+                                        setCollapsedTrain(train.trainNo);
+                                    }}
                                     en={en}
                                     change={change}
                                     times={[
@@ -744,8 +764,15 @@ export function TrainList({
                                 type='button'
                                 className={`card-panel clickable-item train-card ${change ? 'transfer-card' : ''} ${isSelected ? 'selected' : ''} ${cancelled ? 'train-card-cancelled' : ''}`}
                                 disabled={cancelled}
-                                onClick={() => {
+                                ref={
+                                    isSelected ? restoreToggleFocus : undefined
+                                }
+                                onClick={(event) => {
                                     selectionFeedback();
+                                    focusToggle.current =
+                                        Boolean(change) && event.detail === 0;
+                                    setCollapsedTrain(null);
+                                    if (change && isSelected) return;
                                     clearedFor.current = null;
                                     onSelect(trainData);
                                 }}

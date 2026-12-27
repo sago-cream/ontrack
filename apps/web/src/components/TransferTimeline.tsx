@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    type MouseEventHandler,
+    type ReactNode,
+    type Ref,
+} from 'react';
 
 import { intermediateStops, minutes } from '../transfers';
 import type { TrainInfo } from '../types';
@@ -14,7 +20,11 @@ export function TransferTimeline({
     duration,
     fare,
     stationName,
+    toggleRef,
+    onCollapse,
 }: {
+    toggleRef: Ref<HTMLButtonElement>;
+    onCollapse: MouseEventHandler<HTMLButtonElement>;
     en: boolean;
     change: NonNullable<TrainInfo['transfer']>;
     times: [string, string, string, string];
@@ -91,13 +101,24 @@ export function TransferTimeline({
             aria-label={en ? 'Selected transfer' : '已選轉乘行程'}
         >
             {leg(0)}
-            <div className='timeline-wait'>
+            <button
+                type='button'
+                className='timeline-wait'
+                ref={toggleRef}
+                onClick={onCollapse}
+                aria-expanded={true}
+                aria-label={
+                    en
+                        ? `Collapse transfer at ${change.via}, ${change.wait} min`
+                        : `收合${change.via}轉乘，換車 ${change.wait} 分`
+                }
+            >
                 <strong>
                     {en ? 'Change trains · ' : '換車 '}
                     {change.wait}
                     {en ? ' min' : ' 分'}
                 </strong>
-            </div>
+            </button>
             {leg(1)}
             <footer>
                 <span>{duration}</span>
