@@ -32,6 +32,10 @@ struct TrainWidgetContent: View {
     private func widgetContent(_ snapshot: WidgetSnapshot) -> some View {
         VStack(alignment: .leading, spacing: TrainWidgetLayout.rowGap) {
             HStack(spacing: TrainWidgetLayout.inlineGap) {
+                if let date = snapshot.transferDate {
+                    Text(Formatters.scheduleDate.string(from: date).suffix(5))
+                        .fixedSize()
+                }
                 Text(snapshot.originName)
 
                 Image(systemName: "arrow.right")
@@ -214,6 +218,10 @@ struct RouteCardsWidgetContent: View {
 
     private func routeRow(_ snapshot: WidgetSnapshot) -> some View {
         HStack(spacing: TrainWidgetLayout.sectionGap) {
+            if let date = snapshot.transferDate {
+                Text(Formatters.scheduleDate.string(from: date).suffix(5))
+                    .fixedSize()
+            }
             Text(snapshot.originName)
 
             Image(systemName: "arrow.right")

@@ -1,6 +1,21 @@
 import Foundation
 import WidgetKit
 
+extension TrainInfo {
+    func transferShareMessage(on date: Date, origin: Station, destination: Station) -> String? {
+        guard let change = transfer else { return nil }
+        return [
+            Formatters.scheduleDate.string(from: date),
+            "\(departureTime) \(origin.displayName) → \(change.reach) \(change.via) · \(change.first.serviceLabel)",
+            "\(change.leave) \(change.via) → \(arrivalTime) \(destination.displayName) · \(change.second.serviceLabel)",
+        ].joined(separator: "\n")
+    }
+
+    fileprivate var serviceLabel: String {
+        "\(TrainDisplay.trainType(trainType)) \(trainNo)"
+    }
+}
+
 struct WidgetTrainSnapshot: Codable, Equatable {
     let trainIdentifier: String
     let departureTime: String
@@ -9,16 +24,18 @@ struct WidgetTrainSnapshot: Codable, Equatable {
     let price: String?
 
     fileprivate init(train: TrainInfo, liveDataIsFresh: Bool) {
-        let delay = liveDataIsFresh ? train.delay : nil
-        trainIdentifier = [
-            "\(TrainDisplay.trainType(train.trainType)) \(train.trainNo)",
-            TrainDisplay.tripLine(train.tripLine),
-        ]
-        .compactMap { $0 }
-        .joined(separator: " · ")
+        if let transfer = train.transfer {
+            trainIdentifier = "\(transfer.first.serviceLabel) → \(transfer.second.serviceLabel)"
+            // Each leg has its own delay, already applied to the journey times.
+            delayMinutes = nil
+        } else {
+            trainIdentifier = [train.serviceLabel, TrainDisplay.tripLine(train.tripLine)]
+                .compactMap { $0 }
+                .joined(separator: " · ")
+            delayMinutes = liveDataIsFresh ? max(0, train.delay ?? 0) : nil
+        }
         departureTime = train.departureTime
         arrivalTime = train.arrivalTime
-        delayMinutes = liveDataIsFresh ? max(0, delay ?? 0) : nil
         price = TrainDisplay.price(train.price)
     }
 
@@ -56,6 +73,7 @@ struct WidgetSnapshot: Codable, Equatable {
     let delayMinutes: Int?
     let shareMessage: String
     let updatedAt: Date
+    let transferDate: Date?
     let trainCards: [WidgetTrainSnapshot]?
 
     fileprivate init(
@@ -67,6 +85,7 @@ struct WidgetSnapshot: Codable, Equatable {
         delayMinutes: Int?,
         shareMessage: String,
         updatedAt: Date,
+        transferDate: Date? = nil,
         trainCards: [WidgetTrainSnapshot]? = nil
     ) {
         self.trainIdentifier = trainIdentifier
@@ -77,6 +96,7 @@ struct WidgetSnapshot: Codable, Equatable {
         self.delayMinutes = delayMinutes
         self.shareMessage = shareMessage
         self.updatedAt = updatedAt
+        self.transferDate = transferDate
         self.trainCards = trainCards
     }
 
@@ -127,6 +147,7 @@ struct WidgetSnapshotProjection {
         meta: ScheduleMeta?,
         projectedAt: Date,
         fetchedAt: Date,
+        journeyDate: Date? = nil,
         message: MessageSettings
     ) -> WidgetSnapshot? {
         let liveDataIsFresh = isLiveDataFresh(
@@ -176,7 +197,11 @@ struct WidgetSnapshotProjection {
             originName: origin.displayName,
             destinationName: destination.displayName,
             delayMinutes: primaryTrain.delayMinutes,
-            shareMessage: ShareMessageTemplate.message(
+            shareMessage: selection.primary.transferShareMessage(
+                on: journeyDate ?? fetchedAt,
+                origin: origin,
+                destination: destination
+            ) ?? ShareMessageTemplate.message(
                 template: message.template,
                 legacyFormatRaw: message.legacyFormatRaw,
                 train: selection.primary,
@@ -184,6 +209,7 @@ struct WidgetSnapshotProjection {
                 destination: destination
             ),
             updatedAt: fetchedAt,
+            transferDate: selection.primary.transfer == nil ? nil : (journeyDate ?? fetchedAt),
             trainCards: trainCards
         )
     }
@@ -206,6 +232,7 @@ struct WidgetSnapshotProjection {
             delayMinutes: nil,
             shareMessage: snapshot.shareMessage,
             updatedAt: snapshot.updatedAt,
+            transferDate: snapshot.transferDate,
             trainCards: snapshot.trainCards?.map { $0.removingLiveStatus() }
         )
     }
@@ -238,7 +265,8 @@ struct WidgetSnapshotProjection {
             delay: liveDataIsFresh ? train.delay : nil,
             status: liveDataIsFresh ? train.status : .unknown,
             suspension: train.suspension,
-            suspendedStations: train.suspendedStations
+            suspendedStations: train.suspendedStations,
+            transfer: train.transfer
         )
     }
 }
