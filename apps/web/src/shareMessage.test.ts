@@ -31,6 +31,22 @@ describe('share message templates', () => {
         ).toBe('Taipei {{platform}} {{constructor}} {{toString}}');
     });
 
+    test('renders adjacent fields once and keeps prototype names literal', () => {
+        const values = {
+            ...getSampleShareMessageTemplateValues('zh-TW'),
+            destination: '{{origin}}',
+            platform: 'not an editor token',
+        };
+        expect(
+            renderShareMessageTemplate(
+                '  到{{destination}}{{arrivalTime}} {{__proto__}}{{hasOwnProperty}} {{platform}}  ',
+                values
+            )
+        ).toBe(
+            '到{{origin}}09:41 {{__proto__}}{{hasOwnProperty}} {{platform}}'
+        );
+    });
+
     test('migrates both legacy format settings', () => {
         expect(resolveStoredShareMessageTemplate('arrivalOnly', 'en')).toBe(
             'Arrive at {{destination}} at {{arrivalTime}}'
