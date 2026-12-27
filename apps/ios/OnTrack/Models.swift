@@ -118,12 +118,17 @@ struct TrainInfo: Decodable, Identifiable {
 
     var canBoard: Bool {
         !isCancelled &&
-            Self.isClock(departureTime) && Self.isClock(arrivalTime)
+            Self.clockMinutes(departureTime) != nil && Self.clockMinutes(arrivalTime) != nil
     }
 
-    private static func isClock(_ value: String) -> Bool {
-        let parts = value.split(separator: ":").compactMap { Int($0) }
-        return value.count == 5 && value.dropFirst(2).first == ":" && parts.count == 2 && (0...23).contains(parts[0]) && (0...59).contains(parts[1])
+    fileprivate static func clockMinutes(_ value: String) -> Int? {
+        guard value.utf8.count == 5 else { return nil }
+        let bytes = Array(value.utf8)
+        guard bytes[2] == 58, [0, 1, 3, 4].allSatisfy({ (48...57).contains(bytes[$0]) }) else { return nil }
+        let hours = Int(bytes[0] - 48) * 10 + Int(bytes[1] - 48)
+        let minutes = Int(bytes[3] - 48) * 10 + Int(bytes[4] - 48)
+        guard hours < 24, minutes < 60 else { return nil }
+        return hours * 60 + minutes
     }
 
     var id: String { trainNo }
@@ -143,8 +148,8 @@ extension TrainInfo {
         trainNo = try row.decode(String.self, forKey: .trainNo)
         trainType = try row.decode(String.self, forKey: .trainType)
         direction = try row.decode(Int.self, forKey: .direction)
-        originStation = try row.decode(String.self, forKey: .originStation)
-        destinationStation = try row.decode(String.self, forKey: .destinationStation)
+        originStation = (try? row.decode(String.self, forKey: .originStation)) ?? ""
+        destinationStation = (try? row.decode(String.self, forKey: .destinationStation)) ?? ""
         departureTime = (try? row.decode(String.self, forKey: .departureTime)) ?? "--:--"
         arrivalTime = (try? row.decode(String.self, forKey: .arrivalTime)) ?? "--:--"
         tripLine = try? row.decode(Int.self, forKey: .tripLine)
@@ -197,7 +202,10 @@ extension ScheduleResponse {
         }
         trains = services
         meta = try? data.decode(ScheduleMeta.self, forKey: .meta)
-        connections = try? data.decode(TrainConnections.self, forKey: .connections)
+        if data.contains(.connections), try !data.decodeNil(forKey: .connections) {
+            connections = (try? data.decode(TrainConnections.self, forKey: .connections))
+                ?? TrainConnections(first: [], second: [], failed: true)
+        }
         journeyFares = try? data.decode(JourneyFares.self, forKey: .journeyFares)
     }
 
@@ -219,10 +227,22 @@ struct JourneyFares: Decodable {
     var express: Int? = nil
 }
 
+extension JourneyFares {
+    private enum CodingKeys: String, CodingKey { case km, local, express }
+
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        km = (try? data.decode(Double.self, forKey: .km)).flatMap { $0 > 0 ? $0 : nil }
+        local = (try? data.decode(Int.self, forKey: .local)).flatMap { $0 > 0 ? $0 : nil }
+        express = (try? data.decode(Int.self, forKey: .express)).flatMap { $0 > 0 ? $0 : nil }
+    }
+}
+
 struct TrainConnections: Decodable {
     let first: [ConnectionTrain]
     let second: [ConnectionTrain]
     var failed = false
+    var limited = false
 }
 
 extension TrainConnections {
@@ -286,8 +306,8 @@ struct ConnectionCall: Decodable {
         var row = try decoder.unkeyedContainer()
         id = try row.decode(String.self)
         time = try row.decode(String.self)
-        price = try? row.decodeIfPresent(Int.self)
-        km = try? row.decodeIfPresent(Double.self)
+        price = (try? row.decodeIfPresent(Int.self)).flatMap { $0 > 0 ? $0 : nil }
+        km = (try? row.decodeIfPresent(Double.self)).flatMap { $0 > 0 ? $0 : nil }
     }
 }
 
@@ -554,12 +574,7 @@ enum TrainDisplay {
     }
 
     private static func timeToMinutes(_ time: String) -> Int {
-        let parts = time.split(separator: ":").compactMap { Int($0) }
-        guard parts.count == 2 else {
-            return 24 * 60
-        }
-
-        return parts[0] * 60 + parts[1]
+        TrainInfo.clockMinutes(time) ?? 24 * 60
     }
 
 }

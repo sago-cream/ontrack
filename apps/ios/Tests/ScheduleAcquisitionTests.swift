@@ -7,6 +7,7 @@ enum ScheduleAcquisitionTests {
         try await stopsAfterWidgetRetryBudget()
         try await propagatesCancellationDuringBackoff()
         try transferJourneys()
+        await legacyConnections()
         print("ScheduleAcquisitionTests passed")
     }
 
@@ -21,8 +22,10 @@ enum ScheduleAcquisitionTests {
         )
 
         expect(result?.meta?.scheduleCacheStatus == .hit, "a ready schedule should return immediately")
-        expect(script.refreshLiveValues == [true], "foreground refresh should refresh live data once")
-        expect(script.sleepValues.isEmpty, "a ready schedule should not back off")
+        let refreshes = await script.refreshLiveValues
+        expect(refreshes == [true], "foreground refresh should refresh live data once")
+        let sleeps = await script.sleepValues
+        expect(sleeps.isEmpty, "a ready schedule should not back off")
     }
 
     private static func retriesWarmingForegroundSchedule() async throws {
@@ -38,8 +41,10 @@ enum ScheduleAcquisitionTests {
         )
 
         expect(result?.meta?.scheduleCacheStatus == .hit, "foreground acquisition should retry warming data")
-        expect(script.refreshLiveValues == [true, false, false], "only the first attempt should refresh live data")
-        expect(script.sleepValues == [4_000_000_000, 4_000_000_000], "foreground backoff should retain its budget")
+        let refreshes = await script.refreshLiveValues
+        expect(refreshes == [true, false, false], "only the first attempt should refresh live data")
+        let sleeps = await script.sleepValues
+        expect(sleeps == [4_000_000_000, 4_000_000_000], "foreground backoff should retain its budget")
     }
 
     private static func stopsAfterWidgetRetryBudget() async throws {
@@ -55,14 +60,16 @@ enum ScheduleAcquisitionTests {
         )
 
         expect(result == nil, "widget acquisition should stop after two warming responses")
-        expect(script.refreshLiveValues == [false, false], "widget acquisition should not force live refresh")
-        expect(script.sleepValues == [2_000_000_000], "widget backoff should retain its shorter budget")
+        let refreshes = await script.refreshLiveValues
+        expect(refreshes == [false, false], "widget acquisition should not force live refresh")
+        let sleeps = await script.sleepValues
+        expect(sleeps == [2_000_000_000], "widget backoff should retain its shorter budget")
     }
 
     private static func propagatesCancellationDuringBackoff() async throws {
         let script = FetchScript(responses: [response(status: .warming)])
         let acquisition = ScheduleAcquisition(
-            fetch: script.fetch,
+            fetch: { try await script.fetch(origin: $0, destination: $1, date: $2, refreshLive: $3) },
             sleep: { _ in throw CancellationError() }
         )
 
@@ -76,8 +83,8 @@ enum ScheduleAcquisitionTests {
 
     private static func acquisition(script: FetchScript) -> ScheduleAcquisition {
         ScheduleAcquisition(
-            fetch: script.fetch,
-            sleep: { nanoseconds in script.sleepValues.append(nanoseconds) }
+            fetch: { try await script.fetch(origin: $0, destination: $1, date: $2, refreshLive: $3) },
+            sleep: { nanoseconds in await script.recordSleep(nanoseconds) }
         )
     }
 
@@ -120,7 +127,7 @@ enum ScheduleAcquisitionTests {
     }
 }
 
-private final class FetchScript {
+private actor FetchScript {
     private var responses: [ScheduleResponse]
     var refreshLiveValues: [Bool] = []
     var sleepValues: [UInt64] = []
@@ -128,6 +135,8 @@ private final class FetchScript {
     init(responses: [ScheduleResponse]) {
         self.responses = responses
     }
+
+    func recordSleep(_ ns: UInt64) { sleepValues.append(ns) }
 
     func fetch(
         origin: Station,
@@ -163,6 +172,10 @@ extension ScheduleAcquisitionTests {
             try JSONDecoder().decode(ScheduleResponse.self, from: Data(source.utf8))
         }
         let sample = try decode(json)
+        let partial = try decode(json.replacingOccurrences(of: "\"originStation\":\"臺北\",", with: "")
+            .replacingOccurrences(of: "\"local\":322", with: "\"local\":322,\"express\":\"n/a\""))
+        expect(partial.trains.count == 1 && partial.journeyFares?.local == 322 && partial.journeyFares?.express == nil,
+               "missing station labels and malformed one-class fare should preserve valid data")
         let via = Station(id: "1020", name: "板橋", nameEn: "Banqiao", lat: nil, lon: nil)
         func plan(_ response: ScheduleResponse, _ wait: Int = 5, card: Bool = false,
                   mode: TimeMode = .departure, time: String = "09:40") -> DisplaySchedule {
@@ -188,7 +201,7 @@ extension ScheduleAcquisitionTests {
         expect(plan(sample, 0, mode: .lastTrain, time: "23:59").recommendedTrain?.id == "131", "direct last train")
 
         for (old, new) in [
-            ("09:55", "09:58"), ("09:55", "--:--"), ("09:55", "09:44"), ("09:55", "24:01"),
+            ("09:55", "09:58"), ("09:55", "--:--"), ("09:55", "09:44"), ("09:55", "24:01"), ("09:55", "+1:05"),
             ("12:04", "11:45"), ("12:04", "11:40"), ("1100", "130"),
             ("\"anchor\":\"09:45\"", "\"anchor\":\"09:45\",\"delay\":4"),
             ("\"anchor\":\"11:45\"", "\"anchor\":\"11:45\",\"status\":\"cancelled\""),
@@ -229,5 +242,63 @@ extension ScheduleAcquisitionTests {
         expect(plan(incomplete, card: true).trains.allSatisfy { $0.price == nil }, "no invented card fare")
         incomplete.journeyFares = JourneyFares(km: 164.6, express: 123)
         expect(plan(incomplete, card: true).trains.allSatisfy { $0.price == 123 }, "published fare wins")
+    }
+}
+
+private actor LegacyCalls {
+    var routes: [String] = []
+    func record(_ from: Station, _ to: Station) { routes.append(from.id + "-" + to.id) }
+}
+
+extension ScheduleAcquisitionTests {
+    private static func legacyConnections() async {
+        let original = response(status: .hit)
+        let via = Station(id: "1020", name: "板橋", nameEn: "Banqiao", lat: 25.01, lon: 121.46)
+        let stations = [
+            origin, destination, via, via,
+            Station(id: "1080", name: "桃園", nameEn: "Taoyuan", lat: 24.99, lon: 121.31),
+            Station(id: "1100", name: "中壢", nameEn: "Zhongli", lat: 24.95, lon: 121.22),
+            Station(id: "4400", name: "高雄", nameEn: "Kaohsiung", lat: 22.64, lon: 120.3),
+            Station(id: "1040", name: "樹林", nameEn: "Shulin", lat: 24.99, lon: 121.42),
+        ]
+        let calls = LegacyCalls()
+        let acquisition = ScheduleAcquisition(fetch: { from, to, _, refresh in
+            precondition(!refresh)
+            await calls.record(from, to)
+            let first = from.id == origin.id
+            let hub = first ? to.id : from.id
+            if hub == "1080" { throw URLError(.timedOut) }
+            let train = TrainInfo(
+                trainNo: first ? "123" : "456", trainType: first ? "區間" : "自強", direction: 1,
+                originStation: from.name, destinationStation: to.name,
+                departureTime: first ? "09:45" : "10:02", arrivalTime: first ? "09:55" : "11:45",
+                tripLine: nil, price: first ? 22 : 480, delay: first ? 1 : nil,
+                status: hub == "1100" ? .cancelled : .unknown,
+                suspension: hub == "1100" ? "full" : nil, terminusId: first ? "1210" : "4400"
+            )
+            return ScheduleResponse(date: original.date, origin: from, destination: to, trains: [train], meta: nil,
+                                    journeyFares: JourneyFares(km: first ? 7.2 : 157.4))
+        }, sleep: { _ in fatalError("legacy probes should not trigger retries") })
+
+        for failed in [true, false] {
+            var ready = original
+            ready.connections = TrainConnections(first: [], second: [], failed: failed)
+            let result = await acquisition.withLegacyConnections(ready, stations: stations, date: Date())
+            expect(result.connections?.limited == false, "no fallback when modern Worker has an explicit result")
+        }
+        _ = await acquisition.withLegacyConnections(response(status: .warming), stations: stations, date: Date())
+        let before = await calls.routes
+        expect(before.isEmpty, "do not probe warming or modern responses")
+        let result = await acquisition.withLegacyConnections(original, stations: stations, date: Date())
+        let routes = await calls.routes
+        expect(routes.count == 6 && Set(routes).count == 6, "probe two legs for each unique candidate")
+        expect(!routes.contains { $0.contains("4400") || $0.contains("1040") }, "exclude distant and minor stops")
+        expect(result.connections?.limited == true && result.connections?.failed == false, "retain partial results")
+        let display = TrainDisplay.journeys(schedule: result, stations: stations, targetTime: "09:40",
+                                           timeMode: .departure, electronicTicketOnly: false, minimumWait: 5)
+        expect(display.trains.map(\.id) == ["123:1020:456"], "only usable legacy interchange should appear")
+        expect(display.recommendedTrain?.price == 496, "reuse fetched leg distances")
+        expect(display.recommendedTrain?.transfer?.wait == 6, "keep legacy delay")
+        expect(display.recommendedTrain?.transfer?.second.terminusId == "4400", "keep legacy terminus")
     }
 }
