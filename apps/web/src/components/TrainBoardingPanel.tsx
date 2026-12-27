@@ -1,4 +1,4 @@
-import { Share } from 'lucide-react';
+import { ArrowRight, Share } from 'lucide-react';
 
 import { useI18n } from '../i18n/useI18n';
 import { isAndroid, NativeApp, type AppearanceMode } from '../native/platform';
@@ -104,12 +104,16 @@ export function TrainBoardingPanel({
                 )
               : null;
     const shareSummary =
-        transfer && activeTrain
-            ? `${transfer.via} ${transfer.reach} → ${transfer.leave} · ${activeTrain.arrivalTime} ${destName}`
-            : (shareMessage ??
-              (canLoadSchedule
-                  ? t('train.selectToShare')
-                  : t('app.selectRoute')));
+        transfer && activeTrain ? (
+            <>
+                {transfer.via} {transfer.reach}{' '}
+                <ArrowRight size={16} aria-hidden='true' /> {transfer.leave} ·{' '}
+                {activeTrain.arrivalTime} {destName}
+            </>
+        ) : (
+            (shareMessage ??
+            (canLoadSchedule ? t('train.selectToShare') : t('app.selectRoute')))
+        );
 
     const handleShare = async () => {
         if (!shareMessage) return;

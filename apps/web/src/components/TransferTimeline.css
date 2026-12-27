@@ -2,6 +2,8 @@
     display: block;
     position: relative;
     isolation: isolate;
+    --rail-axis: 7px;
+    --rail-inset: 21px;
     padding: 12px 16px;
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -32,7 +34,25 @@
 }
 .timeline-trip summary {
     cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    width: fit-content;
+    list-style: none;
     padding: 5px 0;
+}
+.timeline-trip summary::-webkit-details-marker {
+    display: none;
+}
+.timeline-trip details[open] summary svg {
+    transform: rotate(90deg);
+}
+.timeline-trip details p span {
+    display: inline-flex;
+    align-items: center;
+}
+.timeline-trip details p svg {
+    margin-inline: 4px;
 }
 .timeline-trip details p {
     margin: 0 0 6px;
@@ -62,59 +82,61 @@
 }
 .timeline-wait {
     width: 100%;
-    background: var(--color-bg-light);
-    color: var(--color-primary);
-    border-radius: var(--radius-md);
-    padding: 8px 10px;
-    margin: 7px 0;
-    font-size: var(--text-sm);
+    padding: 8px 0 8px var(--rail-inset);
+    background: transparent;
+    color: var(--color-text-dim);
+    font-size: var(--text-xs);
+    font-weight: var(--font-medium);
+    text-align: left;
+}
+.timeline-event,
+.timeline-ride-info {
+    position: relative;
+    padding-left: var(--rail-inset);
+}
+.timeline-event {
+    justify-content: flex-start;
 }
 .timeline-event b {
     font-size: var(--text-base);
 }
-.timeline-leg {
-    position: relative;
-    padding-left: 19px;
+.timeline-dot {
+    position: absolute;
+    left: var(--rail-axis);
+    top: 50%;
+    transform: translate(-50%, -50%);
+    color: var(--color-primary);
 }
-.timeline-leg:before {
+.timeline-event::before,
+.timeline-ride-info::before {
     content: '';
     position: absolute;
-    top: 12px;
-    bottom: 12px;
-    left: 4px;
+    left: var(--rail-axis);
+    transform: translateX(-50%);
     width: 2px;
     background: var(--color-primary);
 }
-.timeline-leg .timeline-event {
-    position: relative;
+.timeline-event:first-child::before {
+    top: calc(50% + 6px);
+    bottom: 0;
 }
-.timeline-leg > .timeline-event:before {
-    content: '';
-    position: absolute;
-    left: -19px;
-    border: 2px solid var(--color-primary);
-    background: var(--color-bg-light);
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
+.timeline-event:last-child::before {
+    top: 0;
+    bottom: calc(50% + 6px);
 }
-.timeline-leg > .timeline-event span {
-    flex: 1;
-}
-.timeline-leg > .timeline-service {
-    gap: 8px;
-    justify-content: flex-start;
+.timeline-ride-info::before {
+    top: 0;
+    bottom: 0;
 }
 .timeline-service {
-    margin-top: 5px;
+    gap: 8px;
+    justify-content: flex-start;
+    padding-top: 5px;
 }
 .timeline-ride {
     font-size: var(--text-xs);
     color: var(--color-text-dim);
     padding: 5px 0;
-}
-.timeline-trip summary {
-    width: fit-content;
 }
 .timeline-trip details[open] p {
     overflow-wrap: anywhere;

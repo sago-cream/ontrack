@@ -304,7 +304,7 @@
     grid-row: 1;
 }
 .train-card-arrow {
-    font-size: var(--text-xs);
+    flex-shrink: 0;
     color: var(--color-text-dim);
 }
 @media (max-width: 374px) {

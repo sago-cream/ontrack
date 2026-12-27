@@ -5,6 +5,7 @@ import {
     type ReactNode,
     type Ref,
 } from 'react';
+import { ArrowRight, ChevronRight, Circle } from 'lucide-react';
 
 import { intermediateStops, minutes } from '../transfers';
 import type { TrainInfo } from '../types';
@@ -57,37 +58,64 @@ export function TransferTimeline({
         return (
             <div className='timeline-leg'>
                 <div className='timeline-event'>
+                    <Circle
+                        className='timeline-dot'
+                        aria-hidden='true'
+                        size={14}
+                        strokeWidth={3}
+                    />
                     <b>{start}</b>
                     <span>{stations[i]}</span>
                 </div>
-                <div className='timeline-service'>
-                    {identifiers[i]}
-                    {terminus && terminus !== train.terminusId && (
-                        <span>
-                            {en ? 'to ' : '往'}
-                            {terminus}
-                        </span>
+                <div className='timeline-ride-info'>
+                    <div className='timeline-service'>
+                        {identifiers[i]}
+                        {terminus && terminus !== train.terminusId && (
+                            <span>
+                                {en ? 'to ' : '往'}
+                                {terminus}
+                            </span>
+                        )}
+                    </div>
+                    {stops?.length ? (
+                        <details>
+                            <summary>
+                                <ChevronRight size={14} aria-hidden='true' />
+                                {durationText} · {stops.length}
+                                {en
+                                    ? stops.length === 1
+                                        ? ' stop'
+                                        : ' stops'
+                                    : ' 站'}
+                            </summary>
+                            <p>
+                                {stops.map((id, index) => (
+                                    <span key={index}>
+                                        {index > 0 && (
+                                            <ArrowRight
+                                                size={12}
+                                                aria-hidden='true'
+                                            />
+                                        )}
+                                        {stationName(id)}
+                                    </span>
+                                ))}
+                            </p>
+                        </details>
+                    ) : (
+                        <div className='timeline-ride'>
+                            {durationText}
+                            {stops && (en ? ' · Nonstop' : ' · 直達')}
+                        </div>
                     )}
                 </div>
-                {stops?.length ? (
-                    <details>
-                        <summary>
-                            {durationText} · {stops.length}
-                            {en
-                                ? stops.length === 1
-                                    ? ' stop'
-                                    : ' stops'
-                                : ' 站'}
-                        </summary>
-                        <p>{stops.map(stationName).join(' → ')}</p>
-                    </details>
-                ) : (
-                    <div className='timeline-ride'>
-                        {durationText}
-                        {stops && (en ? ' · Nonstop' : ' · 直達')}
-                    </div>
-                )}
                 <div className='timeline-event'>
+                    <Circle
+                        className='timeline-dot'
+                        aria-hidden='true'
+                        size={14}
+                        strokeWidth={3}
+                    />
                     <b>{end}</b>
                     <span>{stations[i + 1]}</span>
                 </div>
@@ -113,11 +141,9 @@ export function TransferTimeline({
                         : `收合${change.via}轉乘，換車 ${change.wait} 分`
                 }
             >
-                <strong>
-                    {en ? 'Change trains · ' : '換車 '}
-                    {change.wait}
-                    {en ? ' min' : ' 分'}
-                </strong>
+                {en ? 'Change trains · ' : '換車 '}
+                {change.wait}
+                {en ? ' min' : ' 分'}
             </button>
             {leg(1)}
             <footer>

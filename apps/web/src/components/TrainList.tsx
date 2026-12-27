@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 
 import { api, getUserSafeErrorMessage } from '../api/client';
 import { loadConnections, type Connections } from '../api/connections';
@@ -856,12 +857,11 @@ export function TrainList({
                                     {change && (
                                         <>
                                             <span className='train-card-next'>
-                                                <span
+                                                <ArrowRight
                                                     className='train-card-arrow'
+                                                    size={13}
                                                     aria-hidden='true'
-                                                >
-                                                    →
-                                                </span>
+                                                />
                                                 <TrainIdentifier
                                                     train={change.second}
                                                     language={language}
