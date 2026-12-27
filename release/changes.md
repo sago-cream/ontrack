@@ -1,5 +1,9 @@
 Changes since 0.5.3 (d28d8ef3628626ef237a9866ffdc50d07189a5d5)
 
+- ci: keep release preparation separate from application changes (#84)
+- fix(sharing): use saved formats for transfer arrivals (#83)
+- fix(settings): group travel preferences and align transfer time (#82)
+- fix(ui): remove the transfer results subtitle (#81)
 - fix(ios): explain supporter benefits before purchase
 - fix(ios): label the minimum transfer time in settings
 - fix(ui): increase train and delay contrast across all five themes
