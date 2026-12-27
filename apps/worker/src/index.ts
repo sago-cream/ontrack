@@ -1,3 +1,4 @@
+import { connectionTrains } from './connections';
 import { recordRouteInterest } from './d1';
 import {
     getManualLiveRefreshClientBucket,
@@ -8,6 +9,7 @@ import {
 import {
     ensureRouteTimetable,
     ensureStations,
+    ensureTimetable,
     getCachedRouteTimetable,
     getLiveBoardPolicy,
     getLiveBoardSnapshot,
@@ -549,6 +551,16 @@ async function handleSchedule(
         liveData.status === 'fresh' && liveBoard
             ? new Map(Object.entries(liveBoard.data.delays))
             : new Map<string, number>();
+    const connections =
+        url.searchParams.get('connections') === '1' &&
+        routeResult.cacheStatus !== 'warming'
+            ? connectionTrains(
+                  await ensureTimetable(env, queryDate),
+                  origin,
+                  dest,
+                  delayMap
+              )
+            : undefined;
     const trains = routeResult.timetables
         .map((t) =>
             mapTrainToAppTrainInfo(t, origin, dest, delayMap, routeFares)
@@ -569,6 +581,7 @@ async function handleSchedule(
             origin: originStation,
             destination: destinationStation,
             trains,
+            connections,
             meta,
         },
         {
