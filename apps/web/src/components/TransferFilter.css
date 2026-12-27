@@ -87,10 +87,10 @@
     .transfer-filter .label-dim {
         font-size: var(--text-xs);
     }
-    .train-boarding-summary:has(.transfer-summary) {
+    .train-boarding-section .train-boarding-summary {
         padding-left: var(--space-3);
     }
-    .train-boarding-copy p.transfer-summary {
+    .train-boarding-section .train-boarding-copy p {
         font-size: var(--text-sm);
     }
 }
@@ -99,37 +99,39 @@
     white-space: normal;
     text-wrap: balance;
     word-break: keep-all;
+    overflow-wrap: anywhere;
 }
 
-.train-boarding-list:has(.transfer-filter input:checked) .train-list-container {
+.train-boarding-list:has(.transfer-filter) .train-list-container {
     overflow: visible;
 }
 
 /* Let the station picker scroll away with the results. Keep sharing reachable. */
-.app-container:has(.transfer-filter input:checked) {
+.app-container:has(.transfer-filter) {
     padding-block: 0;
 }
-.app-main:has(.transfer-filter input:checked) {
+.app-main:has(.transfer-filter) {
     height: 100dvh;
     overflow-y: auto;
     scrollbar-width: none;
     padding: var(--space-4) 2px 0;
     margin-inline: -2px;
 }
-.app-main:has(.transfer-filter input:checked) > * {
+.app-main:has(.transfer-filter) > * {
     flex-shrink: 0;
 }
-.train-boarding-panel:has(.transfer-filter input:checked) {
+.train-boarding-panel:has(.transfer-filter) {
     display: contents;
 }
-.train-boarding-panel:has(.transfer-filter input:checked) .train-boarding-list {
+.train-boarding-panel:has(.transfer-filter) .train-boarding-list {
     overflow: visible;
     max-height: none;
     flex: 1 0 auto;
+}
+.train-boarding-list:has(.transfer-filter input:checked) {
     justify-content: flex-start;
 }
-.train-boarding-panel:has(.transfer-filter input:checked)
-    .train-boarding-section {
+.train-boarding-panel:has(.transfer-filter) .train-boarding-section {
     order: 1;
     position: sticky;
     bottom: 0;
@@ -138,8 +140,7 @@
     padding: 8px 0 calc(16px + env(safe-area-inset-bottom));
 }
 @media (max-height: 700px) {
-    .train-boarding-panel:has(.transfer-filter input:checked)
-        .train-boarding-heading {
+    .train-boarding-panel:has(.transfer-filter) .train-boarding-heading {
         display: none;
     }
 }

@@ -325,7 +325,9 @@ export function TrainList({
             const requestId = requestIdRef.current + 1;
             requestIdRef.current = requestId;
             lastFetchParamsRef.current = currentParams;
-            setLoading(allTrains.length === 0);
+            // Keep existing results visible on refresh. Depending on the row
+            // count here would cancel a pending partial-result warming retry.
+            if (lastFetchTimeRef.current === null) setLoading(true);
             setError(null);
             if (isManualLiveRefresh) {
                 onRefreshingLiveChange?.(true);
@@ -381,6 +383,9 @@ export function TrainList({
                     }
 
                     console.error(err);
+                    lastFetchTimeRef.current = null;
+                    setAllTrains([]);
+                    setConnections({ groups: [] });
                     setError(
                         getUserSafeErrorMessage(
                             err,
@@ -396,16 +401,7 @@ export function TrainList({
                     }
                 });
         },
-        [
-            include,
-            stations,
-            originId,
-            destId,
-            date,
-            allTrains.length,
-            onRefreshingLiveChange,
-            t,
-        ]
+        [include, stations, originId, destId, date, onRefreshingLiveChange, t]
     );
 
     useEffect(() => {
@@ -419,6 +415,7 @@ export function TrainList({
         }, SCHEDULE_REFRESH_INTERVAL_MS);
 
         return () => {
+            requestIdRef.current++;
             window.clearTimeout(initialFetchTimer);
             if (warmingRetryTimerRef.current) {
                 window.clearTimeout(warmingRetryTimerRef.current);

@@ -46,6 +46,7 @@
     transform: rotate(90deg);
 }
 .timeline-trip details p span {
+    max-width: 100%;
     display: inline-flex;
     align-items: center;
 }
@@ -134,6 +135,7 @@
     gap: 8px;
     justify-content: flex-start;
     padding-top: 5px;
+    overflow-wrap: anywhere;
 }
 .timeline-ride {
     font-size: var(--text-xs);
