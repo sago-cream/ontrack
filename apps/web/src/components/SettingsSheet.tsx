@@ -354,7 +354,7 @@ export function SettingsSheet({
                             <label className='settings-toggle'>
                                 {language === 'en'
                                     ? 'Minimum transfer time'
-                                    : '最短換車時間'}
+                                    : '最短轉乘時間'}
                                 <select
                                     className='settings-wait'
                                     value={minimumWait}

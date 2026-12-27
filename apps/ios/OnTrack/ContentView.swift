@@ -581,11 +581,6 @@ struct ContentView: View {
             }
             .font(OnTrackFont.metadata)
             .foregroundStyle(OnTrackTheme.dimText)
-            if includeTransfers {
-                Text(filterDescription)
-                    .font(OnTrackFont.caption)
-                    .foregroundStyle(OnTrackTheme.dimText)
-            }
             TrainListView(
                 trains: trains, selectedTrain: selectedTrain, isLoading: isLoadingSchedule,
                 canLoadSchedule: canLoadSchedule, usePlainEmptyState: true,
@@ -594,17 +589,6 @@ struct ContentView: View {
             )
         }
         .padding(.vertical, 1)
-    }
-
-    private var filterDescription: String {
-        if schedule != nil && (schedule?.connections == nil || schedule?.connections?.failed == true) {
-            return isZh ? "暫無轉乘資料" : "Transfer data unavailable"
-        }
-        if schedule?.connections?.limited == true {
-            return isZh ? "僅查詢部分轉乘站" : "Limited transfer stations"
-        }
-        let latest = timeSelection.mode == .arrival || timeSelection.mode == .lastTrain
-        return latest ? (isZh ? "最晚出發優先" : "Latest departure") : (isZh ? "最早抵達優先" : "Earliest arrival")
     }
 
     private func loadSchedule(refreshLive: Bool = false) async {
@@ -2458,23 +2442,35 @@ private struct SettingsSheet: View {
                                     isOn: $electronicTicketOnly
                                 )
                                 let waitTitle = AppLanguageSetting.current.isZh ? "最短轉乘時間" : "Minimum transfer time"
-                                HStack {
-                                    Text(waitTitle)
-                                        .font(OnTrackFont.control)
-                                        .foregroundStyle(OnTrackTheme.text)
-                                        .accessibilityHidden(true)
-                                    Spacer()
+                                let unit = AppLanguageSetting.current.isZh ? "分鐘" : "min"
+                                Menu {
                                     Picker(waitTitle, selection: $minimumWait) {
                                         ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
-                                            Text("\(minutes)" + (AppLanguageSetting.current.isZh ? " 分鐘" : " min")).tag(minutes)
+                                            Text("\(minutes) \(unit)").tag(minutes)
                                         }
                                     }
-                                    .pickerStyle(.menu)
-                                    .labelsHidden()
-                                    .fixedSize()
+                                    .pickerStyle(.inline)
+                                } label: {
+                                    HStack {
+                                        Text(waitTitle)
+                                            .font(OnTrackFont.control)
+                                            .foregroundStyle(OnTrackTheme.text)
+                                        Spacer()
+                                        HStack(spacing: OnTrackTheme.space1) {
+                                            Text("\(minimumWait) \(unit)")
+                                            Image(systemName: "chevron.up.chevron.down")
+                                                .font(OnTrackFont.captionStrong)
+                                        }
+                                        .foregroundStyle(OnTrackTheme.primary)
+                                        .fixedSize()
+                                    }
+                                    .padding(.horizontal, OnTrackTheme.space4)
+                                    .frame(minHeight: OnTrackTheme.controlHeight)
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, OnTrackTheme.space4)
-                                .frame(minHeight: OnTrackTheme.controlHeight)
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(waitTitle)
+                                .accessibilityValue("\(minimumWait) \(unit)")
                             }
 
                             SettingsDivider()
