@@ -279,12 +279,29 @@
     grid-template-rows: var(--space-6) minmax(var(--space-6), auto);
 }
 .transfer-card .train-card-info {
-    gap: var(--space-1);
-    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
+    gap: 0 var(--space-1);
 }
+.train-card-next {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.transfer-card .train-card-info .train-card-identifier,
 .transfer-card .train-card-route {
+    font-size: var(--text-xs);
     white-space: normal;
     overflow-wrap: anywhere;
+}
+.train-direction {
+    font-weight: normal;
+    white-space: nowrap;
+}
+.transfer-card .train-card-route {
+    grid-column: 3;
+    grid-row: 1;
 }
 .train-card-arrow {
     font-size: var(--text-xs);
@@ -297,8 +314,22 @@
         --train-card-trip-column: 56px;
         padding-inline: var(--space-3);
     }
-    .transfer-card .train-card-identifier,
-    .transfer-card .train-card-route {
-        font-size: var(--text-xs);
+    .transfer-card .train-card-info {
+        grid-template-columns: minmax(0, 1fr) auto;
     }
+    .train-card-next {
+        grid-column: 1;
+    }
+    .transfer-card .train-card-route {
+        grid-area: 1/2/3/3;
+    }
+}
+.transfer-card .train-card-info:lang(en) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 32%);
+}
+.train-card-info:lang(en) .train-card-next {
+    grid-column: 1;
+}
+.transfer-card .train-card-info:lang(en) .train-card-route {
+    grid-area: 1/2/3/3;
 }
