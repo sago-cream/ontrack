@@ -519,20 +519,52 @@ export function TrainList({
         electronicTicketOnly,
     ].join(':');
     useEffect(() => {
-        function clearSelection(event: MouseEvent) {
+        function clearSelection(event: MouseEvent | TouchEvent) {
             if (
                 !(event.target instanceof Element) ||
                 event.target.closest(
-                    '.train-card,.train-boarding-summary,button,a,label,input,select,[role="dialog"],[role="button"]'
+                    '.train-card,.train-boarding-summary,button,a,label,input,select,textarea,summary,[contenteditable],[role="dialog"],[role="button"]'
                 )
             )
                 return;
+            if (
+                event.type === 'touchend' &&
+                event.cancelable &&
+                event.target.closest('.app-main')
+            )
+                event.preventDefault();
             clearedFor.current = searchKey;
             setCollapsedTrain(null);
             selectionRef.current.onSelect(null);
         }
+        // WebKit omits clicks on blank space and may retarget them to a
+        // nearby button. Handle stationary taps only, leaving scroll alone.
+        let tap: Touch | undefined;
+        function startTap(event: TouchEvent) {
+            tap = event.touches.length === 1 ? event.touches[0] : undefined;
+        }
+        function endTap(event: TouchEvent) {
+            const end = event.changedTouches[0];
+            if (
+                tap &&
+                end &&
+                tap.identifier === end.identifier &&
+                Math.hypot(
+                    tap.clientX - end.clientX,
+                    tap.clientY - end.clientY
+                ) < 8
+            )
+                clearSelection(event);
+            tap = undefined;
+        }
         document.addEventListener('click', clearSelection);
-        return () => document.removeEventListener('click', clearSelection);
+        document.addEventListener('touchstart', startTap, { passive: true });
+        document.addEventListener('touchend', endTap, { passive: false });
+        return () => {
+            document.removeEventListener('click', clearSelection);
+            document.removeEventListener('touchstart', startTap);
+            document.removeEventListener('touchend', endTap);
+        };
     }, [searchKey]);
     useEffect(() => {
         if (clearedFor.current === searchKey) return;
