@@ -2457,12 +2457,24 @@ private struct SettingsSheet: View {
                                     title: AppText.electronicTicketOnly,
                                     isOn: $electronicTicketOnly
                                 )
-                                Picker(AppLanguageSetting.current.isZh ? "最短轉乘時間" : "Minimum transfer time", selection: $minimumWait) {
-                                    ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
-                                        Text("\(minutes)" + (AppLanguageSetting.current.isZh ? " 分鐘" : " min")).tag(minutes)
+                                let waitTitle = AppLanguageSetting.current.isZh ? "最短轉乘時間" : "Minimum transfer time"
+                                HStack {
+                                    Text(waitTitle)
+                                        .font(OnTrackFont.control)
+                                        .foregroundStyle(OnTrackTheme.text)
+                                        .accessibilityHidden(true)
+                                    Spacer()
+                                    Picker(waitTitle, selection: $minimumWait) {
+                                        ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
+                                            Text("\(minutes)" + (AppLanguageSetting.current.isZh ? " 分鐘" : " min")).tag(minutes)
+                                        }
                                     }
+                                    .pickerStyle(.menu)
+                                    .labelsHidden()
+                                    .fixedSize()
                                 }
-                                .pickerStyle(.menu)
+                                .padding(.horizontal, OnTrackTheme.space4)
+                                .frame(minHeight: OnTrackTheme.controlHeight)
                             }
 
                             SettingsDivider()
