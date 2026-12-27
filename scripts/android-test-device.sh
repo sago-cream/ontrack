@@ -19,7 +19,12 @@ if [[ "${1:-}" == --prepared ]]; then
     # sys.boot_completed can precede delivery of BOOT_COMPLETED to system apps.
     case "$sdk" in
         24) ;; # The broadcast barrier is unavailable on Nougat.
-        36) timeout 180s adb shell am wait-for-broadcast-barrier --flush-broadcast-loopers ;;
+        36)
+            # Keep Google services from syncing during the offline showcase tests.
+            timeout 15s adb shell svc wifi disable
+            timeout 15s adb shell svc data disable
+            timeout 180s adb shell am wait-for-broadcast-barrier --flush-broadcast-loopers
+            ;;
         *) android_die "Unexpected CI emulator API: $sdk" ;;
     esac
 fi
