@@ -72,12 +72,6 @@
 .transfer-filter input:checked:before {
     transform: translateX(14px);
 }
-.transfer-note {
-    display: block;
-    color: var(--color-text-dim);
-    padding: 0 var(--space-3) var(--space-2);
-    font-size: var(--text-xs);
-}
 @media (max-width: 365px) {
     .transfer-filter,
     .transfer-filter label {

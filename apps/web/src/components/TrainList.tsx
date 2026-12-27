@@ -623,33 +623,6 @@ export function TrainList({
                     onIncludeTransfers={onIncludeTransfers}
                 />
             )}
-            {include && !loading && !error && (
-                <small className='transfer-note'>
-                    {timeMode === 'arrival' || timeMode === 'lastTrain'
-                        ? language === 'en'
-                            ? 'Latest departure'
-                            : '最晚出發優先'
-                        : language === 'en'
-                          ? 'Earliest arrival'
-                          : '最早抵達優先'}
-                    {connections.failed
-                        ? language === 'en'
-                            ? ' · Partial results'
-                            : ' · 部分班次載入失敗'
-                        : connections.warming
-                          ? language === 'en'
-                              ? ' · Checking transfers…'
-                              : ' · 轉乘查詢中…'
-                          : connections.limited
-                            ? (language === 'en'
-                                  ? ' · Only via '
-                                  : ' · 僅查 ') +
-                              connections.groups
-                                  .map((g) => stationName(g.id))
-                                  .join('、')
-                            : ''}
-                </small>
-            )}
             {error ? (
                 <div className='card-panel train-list-error'>
                     <div className='train-list-error-message'>{error}</div>
