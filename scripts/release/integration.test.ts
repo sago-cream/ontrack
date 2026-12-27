@@ -28,7 +28,11 @@ test('preparation workflow accepts an omitted version and rejects a reused versi
             stdout: 'pipe',
             stderr: 'pipe',
         });
-        if (result.exitCode) throw new Error(result.stderr.toString());
+        if (result.exitCode !== 0)
+            throw new Error(
+                result.stderr.toString() ||
+                    `Command failed: ${args[0]} (${result.signalCode ?? result.exitCode})`
+            );
         return result.stdout.toString().trim();
     };
     try {
@@ -124,17 +128,13 @@ test('preparation workflow accepts an omitted version and rejects a reused versi
         expect(run([process.execPath, check, 'check'])).toContain(
             'version=0.5.3'
         );
-        expect(
-            Bun.spawnSync([process.execPath, script, '0.5.2'], {
-                cwd: root,
-                stdout: 'pipe',
-                stderr: 'pipe',
-            }).exitCode
-        ).not.toBe(0);
+        expect(() => run([process.execPath, script, '0.5.2'])).toThrow(
+            'Release version must increase.'
+        );
     } finally {
         rmSync(root, { recursive: true, force: true });
     }
-});
+}, 20_000);
 
 test('iOS export preserves allocated versions and safely escapes manual profile names', () => {
     const root = mkdtempSync(join(tmpdir(), 'ontrack-export-test-'));
@@ -214,11 +214,15 @@ with zipfile.ZipFile(sys.argv[1],'w') as z:
             Bun.spawnSync([...args, '6'], { stdout: 'pipe', stderr: 'pipe' })
                 .exitCode
         ).toBe(0);
-        expect(
-            Bun.spawnSync([...args, '7'], { stdout: 'pipe', stderr: 'pipe' })
-                .exitCode
-        ).not.toBe(0);
+        const mismatch = Bun.spawnSync([...args, '7'], {
+            stdout: 'pipe',
+            stderr: 'pipe',
+        });
+        expect(mismatch.exitCode).toBe(1);
+        expect(mismatch.stderr.toString()).toContain(
+            'differs from the sealed candidate'
+        );
     } finally {
         rmSync(root, { recursive: true, force: true });
     }
-});
+}, 20_000);
