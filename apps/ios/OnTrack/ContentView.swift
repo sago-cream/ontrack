@@ -571,7 +571,7 @@ struct ContentView: View {
                         Text(label)
                         Toggle(label, isOn: .constant(includeTransfers))
                             .labelsHidden()
-                            .tint(OnTrackTheme.primary)
+                            .tint(OnTrackTheme.switchTint)
                             .allowsHitTesting(false)
                     }
                     .contentShape(Rectangle())
@@ -3101,6 +3101,7 @@ private struct SettingsToggleRow: View {
 
     var body: some View {
         Toggle(title, isOn: $isOn)
+            .tint(OnTrackTheme.switchTint)
             .font(OnTrackFont.control)
             .foregroundStyle(OnTrackTheme.text)
             .padding(.horizontal, OnTrackTheme.space4)
@@ -3695,7 +3696,7 @@ private enum OnTrackTheme {
 
         return adaptiveColor(
             light: UIColor(red: 71 / 255, green: 85 / 255, blue: 105 / 255, alpha: 1),
-            dark: UIColor(red: 148 / 255, green: 163 / 255, blue: 184 / 255, alpha: 1)
+            dark: UIColor(red: 169 / 255, green: 185 / 255, blue: 207 / 255, alpha: 1)
         )
     }
 
@@ -3706,33 +3707,42 @@ private enum OnTrackTheme {
     private static func primary(for setting: AppAppearanceSetting) -> Color {
         switch setting {
         case .sage:
-            Color(red: 101 / 255, green: 145 / 255, blue: 87 / 255)
+            Color(red: 52 / 255, green: 102 / 255, blue: 45 / 255)
         case .amethyst:
-            Color(red: 173 / 255, green: 150 / 255, blue: 218 / 255)
+            Color(red: 197 / 255, green: 165 / 255, blue: 255 / 255)
         case .ember:
-            Color(red: 209 / 255, green: 105 / 255, blue: 35 / 255)
+            Color(red: 255 / 255, green: 164 / 255, blue: 92 / 255)
         case .system, .light, .dark:
-            Color(red: 53 / 255, green: 125 / 255, blue: 233 / 255)
+            adaptiveColor(
+                light: UIColor(red: 24 / 255, green: 88 / 255, blue: 184 / 255, alpha: 1),
+                dark: UIColor(red: 133 / 255, green: 186 / 255, blue: 255 / 255, alpha: 1)
+            )
         }
     }
 
     static var primaryMixed: Color {
         switch AppAppearanceSetting.current {
         case .sage:
-            Color(red: 92 / 255, green: 125 / 255, blue: 81 / 255)
+            Color(red: 72 / 255, green: 102 / 255, blue: 64 / 255)
         case .amethyst:
-            Color(red: 181 / 255, green: 164 / 255, blue: 216 / 255)
+            Color(red: 193 / 255, green: 177 / 255, blue: 224 / 255)
         case .ember:
-            Color(red: 207 / 255, green: 145 / 255, blue: 104 / 255)
-        case .light:
-            Color(red: 62 / 255, green: 105 / 255, blue: 169 / 255)
-        case .dark:
-            Color(red: 101 / 255, green: 144 / 255, blue: 209 / 255)
-        case .system:
+            Color(red: 233 / 255, green: 178 / 255, blue: 142 / 255)
+        case .system, .light, .dark:
             adaptiveColor(
-                light: UIColor(red: 62 / 255, green: 105 / 255, blue: 169 / 255, alpha: 1),
-                dark: UIColor(red: 101 / 255, green: 144 / 255, blue: 209 / 255, alpha: 1)
+                light: UIColor(red: 54 / 255, green: 95 / 255, blue: 152 / 255, alpha: 1),
+                dark: UIColor(red: 145 / 255, green: 174 / 255, blue: 214 / 255, alpha: 1)
             )
+        }
+    }
+
+    // The switch's white thumb needs a deeper fill than dark-mode text.
+    static var switchTint: Color {
+        switch AppAppearanceSetting.current {
+        case .sage: Color(red: 82 / 255, green: 128 / 255, blue: 71 / 255)
+        case .amethyst: Color(red: 136 / 255, green: 102 / 255, blue: 187 / 255)
+        case .ember: Color(red: 196 / 255, green: 96 / 255, blue: 27 / 255)
+        case .system, .light, .dark: Color(red: 53 / 255, green: 125 / 255, blue: 233 / 255)
         }
     }
 
@@ -3754,7 +3764,12 @@ private enum OnTrackTheme {
         )
     }
 
-    static let danger = Color(red: 239 / 255, green: 68 / 255, blue: 68 / 255)
+    static var danger: Color {
+        adaptiveColor(
+            light: UIColor(red: 181 / 255, green: 28 / 255, blue: 50 / 255, alpha: 1),
+            dark: UIColor(red: 255 / 255, green: 147 / 255, blue: 157 / 255, alpha: 1)
+        )
+    }
 
     static var surfaceShadow: Color {
         switch AppAppearanceSetting.current {

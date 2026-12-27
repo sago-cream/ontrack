@@ -24,7 +24,7 @@
 }
 .transfer-mocks [aria-current] {
     background: var(--color-danger);
-    color: white;
+    color: var(--color-primary-contrast);
     font-weight: var(--font-medium);
 }
 
@@ -59,12 +59,12 @@
     margin: 0;
 }
 .transfer-filter input:checked {
-    background: var(--color-primary);
+    background: var(--color-switch);
 }
 .transfer-filter input:before {
     content: '';
     display: block;
-    background: var(--color-primary-contrast);
+    background: white;
     height: 16px;
     width: 16px;
     border-radius: 50%;

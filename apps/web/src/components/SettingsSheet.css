@@ -177,10 +177,11 @@
 }
 
 .settings-toggle input:checked + .settings-toggle-track {
-    background: var(--color-primary);
+    background: var(--color-switch);
 }
 
 .settings-toggle input:checked + .settings-toggle-track .settings-toggle-thumb {
+    background: white;
     transform: translateX(var(--space-4));
 }
 
