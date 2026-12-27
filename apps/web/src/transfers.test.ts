@@ -187,3 +187,27 @@ test('stop disclosure respects travel order and distinguishes missing data from 
     expect(intermediateStops(first, 'via', true)).toBeUndefined();
     expect(intermediateStops(leg, 'missing', false)).toBeUndefined();
 });
+
+test('exact transfer ties choose stable train pairs and the lowest matching station ID', () => {
+    const groups = ['9999', '1000'].map((id) => ({
+        id,
+        first: ['200', '100'].map((trainNo) => ({ ...first, trainNo })),
+        second: ['400', '300'].map((trainNo) => ({ ...second, trainNo })),
+    }));
+    for (const mode of ['departure', 'lastTrain', 'arrival'] as const) {
+        const results = rankedTrains(
+            [],
+            groups,
+            mode === 'departure' ? '08:00' : '09:10',
+            mode,
+            false,
+            5,
+            (id) => id
+        );
+        expect(results.map((row) => row.trainNo)).toEqual([
+            '100:1000:300',
+            '100:1000:400',
+            '200:1000:300',
+        ]);
+    }
+});

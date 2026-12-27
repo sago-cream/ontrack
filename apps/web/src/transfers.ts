@@ -191,11 +191,19 @@ export function compareTrips(
             candidates.push({ ...trip, via: group.id });
         }
     }
+    // Keep identical journeys stable across timetable order and native clients.
+    function byId(a = '', b = '') {
+        return a < b ? -1 : a > b ? 1 : 0;
+    }
     candidates.sort(
         (a, b) =>
             (latest
                 ? b.start - a.start || a.end - b.end
-                : a.end - b.end || b.start - a.start) || b.wait - a.wait
+                : a.end - b.end || b.start - a.start) ||
+            b.wait - a.wait ||
+            byId(a.first.trainNo, b.first.trainNo) ||
+            byId(a.second?.trainNo, b.second?.trainNo) ||
+            byId(a.via, b.via)
     );
     const unique = new Map<string, Trip>();
     for (const trip of candidates) {

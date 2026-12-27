@@ -107,8 +107,8 @@ export function normalizeSchedule(
         },
         journeyFares: journeyFares && {
             km: nonnegative(journeyFares.km),
-            express: nonnegative(journeyFares.express),
-            local: nonnegative(journeyFares.local),
+            express: nonnegative(journeyFares.express) || undefined,
+            local: nonnegative(journeyFares.local) || undefined,
         },
     };
 }

@@ -356,7 +356,7 @@ export function TrainList({
                             res.trains.find(
                                 (t) =>
                                     t.trainType.includes('區間') &&
-                                    t.price != null
+                                    (t.price ?? 0) > 0
                             )?.price ??
                             undefined,
                     });

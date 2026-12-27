@@ -46,13 +46,14 @@ export function cardPrice(
     )
         return null;
     const express = trains.some((t) => fareClass(t.trainType) === 'express');
-    if (express && fares.express != null) return fares.express;
+    if (express && fares.express != null && fares.express > 0)
+        return fares.express;
     if (
         !express ||
         (fares.km && fares.km <= 50) ||
         (fares.local != null && fares.local <= 109 && main)
     ) {
-        if (fares.local != null) return fares.local;
+        if (fares.local != null && fares.local > 0) return fares.local;
     }
     if (!main || !fares.km || !Number.isFinite(fares.km) || fares.km <= 0)
         return null;

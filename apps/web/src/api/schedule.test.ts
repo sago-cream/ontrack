@@ -195,3 +195,14 @@ test('legacy fallback isolates unavailable pairs and reports warming while prese
         fetch.mockRestore();
     }
 });
+
+test('zero published fares cannot override usable distance and direct local fare data', () => {
+    const schedule = normalize({
+        journeyFares: { km: 164, local: 0, express: 0 },
+    });
+    expect(schedule.journeyFares).toEqual({
+        km: 164,
+        local: undefined,
+        express: undefined,
+    });
+});

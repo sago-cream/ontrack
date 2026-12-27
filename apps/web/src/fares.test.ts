@@ -45,3 +45,12 @@ test('prefer published fares and avoid guessing unsupported or missing fares', (
         cardPrice([local], { km: 11.2 }, mainLine('7335', '7332'))
     ).toBeNull();
 });
+
+test('zero published adult fares use applicable mileage or stay unavailable', () => {
+    const fares = { km: 164.6, local: 0, express: 0 };
+    expect(cardPrice([local], fares, true)).toBe(322);
+    expect(cardPrice([express], fares, true)).toBe(440);
+    expect(cardPrice([local, express], fares, true)).toBe(440);
+    expect(cardPrice([local, express], fares, false)).toBeNull();
+    expect(cardPrice([local], { local: 0 }, true)).toBeNull();
+});
