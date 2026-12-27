@@ -121,7 +121,7 @@ func poster(_ i: Int, english: Bool, pad: Bool = false) -> String {
     let accent = [NSColor.white, deep, sky, NSColor.white, deep][i]
     bg.setFill()
     CGRect(x: 0, y: 0, width: w, height: h).fill()
-    if i == 0 {
+    if i == 0 && !pad {
       let icon = CGRect(x: 96, y: 86, width: 100, height: 100)
       panel(icon, radius: 23) { photo(iconFile, icon) }
       label(english ? "OnTrack  /  Taiwan Railways" : "OnTrack  /  台鐵時刻表", 228, 97, 58, ink, 990)
@@ -147,13 +147,47 @@ func poster(_ i: Int, english: Bool, pad: Bool = false) -> String {
       }
     }
     if pad {
-      let scale: CGFloat = 1814 / 1100
-      panel(CGRect(x: 125, y: 700, width: 1814, height: 1950)) {
-        photo(
-          source + "transfer",
-          CGRect(
-            x: (w - 2064 * scale) / 2, y: 700 - 1545 * scale, width: 2064 * scale,
-            height: 2752 * scale))
+      func tabletCrop(_ scene: String, _ y: CGFloat, _ offset: CGFloat, _ height: CGFloat) {
+        let scale: CGFloat = 1814 / 1100
+        panel(CGRect(x: 125, y: y, width: 1814, height: height)) {
+          photo(
+            source + scene,
+            CGRect(
+              x: (w - 2064 * scale) / 2, y: y - offset * scale, width: 2064 * scale,
+              height: 2752 * scale))
+        }
+      }
+      switch i {
+      case 0:
+        tabletCrop("direct", 700, 178, 460)
+        tabletCrop("direct", 1240, 1860, 1400)
+      case 1:
+        for (j, widget) in ["widget", "routes"].enumerated() {
+          let rect = CGRect(
+            x: 172, y: 780 + CGFloat(j) * 947, width: 1720, height: 1720 * 170 / 364)
+          panel(rect, radius: 110) { photo("source/" + lang + "-" + widget, rect) }
+        }
+      case 2:
+        tabletCrop("transfer", 700, 1545, 1950)
+      case 3:
+        tabletCrop("transfer", 700, 1640, 840)
+        tabletCrop("transfer", 1610, 2475, 355)
+        panel(
+          CGRect(x: 125, y: 2070, width: english ? 980 : 580, height: 220), radius: 105, fill: ice
+        ) {
+          label(english ? "When do you get in?" : "幾點到？", 205, 2120, 92, navy, english ? 825 : 425)
+        }
+        let left: CGFloat = english ? 590 : 1080
+        panel(CGRect(x: left, y: 2380, width: 1939 - left, height: 250), radius: 120) {
+          label(
+            english ? "Arrive at Taichung at 11:56" : "11:56到臺中", left + 78, 2438, 100, deep,
+            1784 - left)
+        }
+      default:
+        label("06:58", 177, 905, 228, navy, 660)
+        label("→", 890, 875, 240, blue, 302)
+        label("07:02", 1220, 845, 300, deep, 720)
+        tabletCrop("delay", 1540, 1866, 1032)
       }
       return
     }
@@ -206,7 +240,9 @@ func poster(_ i: Int, english: Bool, pad: Bool = false) -> String {
   return output
 }
 let phones = [false, true].flatMap { english in names.indices.map { poster($0, english: english) } }
-_ = poster(2, english: false, pad: true)
+let tablets = [false, true].flatMap { english in
+  names.indices.map { poster($0, english: english, pad: true) }
+}
 canvas(1320, 2868, "review/supporter") { _ in
   photo("source/supporter", CGRect(x: 0, y: 0, width: 1320, height: 2868))
 }
@@ -215,5 +251,13 @@ canvas(1628, 1370, "preview") { _ in
   CGRect(x: 0, y: 0, width: 1628, height: 1370).fill()
   for (i, file) in phones.enumerated() {
     photo(file, CGRect(x: 24 + 320 * (i % 5), y: 24 + 672 * (i / 5), width: 300, height: 652))
+  }
+}
+
+canvas(1628, 868, "preview-ipad") { _ in
+  color(0xF8FAFC).setFill()
+  CGRect(x: 0, y: 0, width: 1628, height: 868).fill()
+  for (i, file) in tablets.enumerated() {
+    photo(file, CGRect(x: 24 + 320 * (i % 5), y: 24 + 420 * (i / 5), width: 300, height: 400))
   }
 }
