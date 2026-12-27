@@ -19,6 +19,7 @@ class EmulatorSetupTest(unittest.TestCase):
         runner = (ROOT / 'scripts/android-test-device.sh').read_text()
         self.assertIn(':app:connectedDebugAndroidTest', runner)
         for attempt in attempts[1:]:
+            self.assertIn('target: default\n', attempt)
             self.assertIn('-gpu swiftshader ', attempt)
             self.assertIn('android-prepare-ci-webview.sh', attempt)
             self.assertIn('scripts/android-test-device.sh --prepared', attempt)

@@ -7,6 +7,7 @@ enum WidgetSnapshotProjectionTests {
         ignoresCancelledRecommendedTrains()
         removesLiveStatusFromStoredSnapshots()
         serviceAvailability()
+        sharesBothTransferLegs()
         print("WidgetSnapshotProjectionTests passed")
     }
 
@@ -97,6 +98,32 @@ enum WidgetSnapshotProjectionTests {
         let snapshot = project(source: .selected(primary: unknown, cards: [cancelled, unknown, partial]), projectedAt: fetchedAt)
         expect(snapshot?.trainCards?.count == 2, "widget keeps unconfirmed trains and excludes confirmed cancellation")
         expect(project(source: .selected(primary: partial, cards: [partial]), projectedAt: fetchedAt) != nil, "partial flag alone cannot invalidate the selected journey")
+    }
+
+    private static func sharesBothTransferLegs() {
+        let first = train(number: "1100", departure: "09:41", arrival: "09:51", delay: 4, status: .delayed)
+        let second = train(number: "130", departure: "10:02", arrival: "11:45", delay: 0, status: .onTime)
+        var journey = train(number: "1100:1020:130", departure: "09:45", arrival: "11:45", delay: 0, status: .unknown)
+        journey.transfer = TrainTransfer(
+            first: first, second: second, viaId: "1020", via: "板橋", reach: "09:55", leave: "10:02",
+            wait: 7, firstStops: nil, secondStops: nil
+        )
+        let tomorrow = fetchedAt.addingTimeInterval(86400)
+        guard let snapshot = WidgetSnapshotProjection.snapshot(
+            source: .selected(primary: journey, cards: [first, journey]),
+            origin: origin, destination: destination, meta: freshMeta,
+            projectedAt: fetchedAt, fetchedAt: fetchedAt, journeyDate: tomorrow,
+            message: .init(template: "{{trainNo}}", legacyFormatRaw: "arrivalOnly")
+        ) else { fatalError("Selected transfers must produce widget content") }
+        expect(snapshot.delayMinutes == nil, "journey times already include each leg’s delay")
+        expect(snapshot.transferDate == tomorrow, "use the selected service date")
+        expect(snapshot.trainIdentifier == snapshot.displayedTrainCards.last?.trainIdentifier, "card and widget should agree")
+        expect(!snapshot.trainIdentifier.contains("1020") && !snapshot.shareMessage.contains("1020"), "never expose internal IDs")
+        for value in ["1100", "130", "09:45", "09:55", "10:02", "11:45", "板橋", Formatters.scheduleDate.string(from: tomorrow)] {
+            expect(snapshot.shareMessage.contains(value), "missing transfer detail: \(value)")
+        }
+        let decoded = try? JSONDecoder().decode(WidgetSnapshot.self, from: JSONEncoder().encode(snapshot))
+        expect(decoded == snapshot, "widget storage preserves transfer information")
     }
 
     private static func project(

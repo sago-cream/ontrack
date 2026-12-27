@@ -108,7 +108,7 @@ jobs:
                   emulator-build: '16970787' # 37.3.10 stable
                   api-level: ${{ matrix.api }}
                   arch: x86_64
-                  target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
+                  target: default
                   profile: pixel_2
                   disable-animations: true
                   ram-size: ${{ matrix.api == 36 && '4096M' || '' }}
@@ -128,7 +128,7 @@ jobs:
                   emulator-build: '16970787' # 37.3.10 stable
                   api-level: ${{ matrix.api }}
                   arch: x86_64
-                  target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
+                  target: default
                   profile: pixel_2
                   disable-animations: true
                   ram-size: ${{ matrix.api == 36 && '4096M' || '' }}

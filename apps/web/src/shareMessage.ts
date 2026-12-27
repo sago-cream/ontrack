@@ -142,7 +142,9 @@ export function renderShareMessageTemplate(
     values: ShareMessageTemplateValues
 ) {
     return parseShareMessageTemplate(template)
-        .map((part) => (part.type === 'token' ? values[part.token] : part.value))
+        .map((part) =>
+            part.type === 'token' ? values[part.token] : part.value
+        )
         .join('')
         .trim();
 }

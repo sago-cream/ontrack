@@ -3,10 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw, RotateCw, Settings } from 'lucide-react';
 
+import { minimumWaitOptions } from './transfers';
+
 import './App.css';
 import './native/parity.css';
 
-import { api, getUserSafeErrorMessage, isShowcaseMode } from './api/client';
+import {
+    api,
+    getUserSafeErrorMessage,
+    isShowcaseMode,
+    transferScenario,
+} from './api/client';
 import { SettingsSheet, type AppearanceMode } from './components/SettingsSheet';
 import { StationSelector } from './components/StationSelector';
 import { StationSelectorSkeleton } from './components/StationSelectorSkeleton';
@@ -48,6 +55,8 @@ const EMPTY_TIME_SELECTION: TimeSelection = {
 };
 const NATIVE_SPLASH_HIDE_FALLBACK_MS = 240;
 const SHARE_MESSAGE_FORMAT_KEY = 'ontrack_share_message_format';
+const INCLUDE_KEY = 'ontrack_include_transfers';
+const TRANSFER_KEY = 'ontrack_transfer_minutes';
 const ELECTRONIC_TICKET_ONLY_KEY = 'ontrack_electronic_ticket_only';
 const APPEARANCE_MODE_KEY = 'ontrack_appearance';
 const LEGACY_DARK_MODE_KEY = 'ontrack_dark_mode';
@@ -125,7 +134,9 @@ function App() {
         setDestId,
         autoDetectOrigin,
         setAutoDetectOrigin,
-    } = usePersistence();
+    } = usePersistence(
+        transferScenario() ? { origin: '1000', dest: '3300' } : undefined
+    );
 
     const [stations, setStations] = useState<Station[]>([]);
     const [selectedTrainState, setSelectedTrainState] =
@@ -140,6 +151,19 @@ function App() {
     const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(
         getStoredAppearanceMode
     );
+    const [minimumWait, setMinimumWait] = useState(() => {
+        if (transferScenario()) return 5;
+        const stored = Number(window.localStorage.getItem(TRANSFER_KEY));
+        return minimumWaitOptions.includes(stored) ? stored : 5;
+    });
+    const [includeTransfers, setIncludeTransfers] = useState(() => {
+        if (transferScenario()) return true;
+        const saved = window.localStorage.getItem(INCLUDE_KEY);
+        return saved === null
+            ? Number(window.localStorage.getItem(TRANSFER_KEY)) > 0
+            : saved === 'true';
+    });
+    const transferMinutes = includeTransfers ? minimumWait : 0;
     const [electronicTicketOnly, setElectronicTicketOnly] = useState(false);
     const [shareMessageTemplate, setShareMessageTemplate] = useState(
         getDefaultShareMessageTemplate('zh-TW')
@@ -185,7 +209,11 @@ function App() {
     }, []);
 
     useEffect(() => {
-        if (!isShowcaseMode() || hasAppliedShowcaseRouteRef.current) {
+        if (
+            transferScenario() ||
+            !isShowcaseMode() ||
+            hasAppliedShowcaseRouteRef.current
+        ) {
             return;
         }
 
@@ -351,6 +379,7 @@ function App() {
         scheduleTime,
         timeSelection.mode,
         electronicTicketOnly,
+        transferMinutes,
     ].join('-');
     const selectedTrain =
         selectedTrainState?.scheduleKey === scheduleSelectionKey
@@ -386,6 +415,20 @@ function App() {
     return (
         <>
             <SettingsSheet
+                minimumWait={minimumWait}
+                onMinimumWaitChange={(value) => {
+                    setMinimumWait(value);
+                    if (!isShowcaseMode()) {
+                        window.localStorage.setItem(
+                            INCLUDE_KEY,
+                            String(includeTransfers)
+                        );
+                        window.localStorage.setItem(
+                            TRANSFER_KEY,
+                            String(value)
+                        );
+                    }
+                }}
                 isOpen={isSettingsOpen}
                 onClose={() => setIsSettingsOpen(false)}
                 appearanceMode={appearanceMode}
@@ -461,6 +504,16 @@ function App() {
                     </section>
 
                     <TrainBoardingPanel
+                        transferMinutes={transferMinutes}
+                        onIncludeTransfers={(value) => {
+                            setIncludeTransfers(value);
+                            if (!isShowcaseMode())
+                                window.localStorage.setItem(
+                                    INCLUDE_KEY,
+                                    String(value)
+                                );
+                        }}
+                        stations={stations}
                         canLoadSchedule={canLoadSchedule}
                         originId={originId}
                         destId={destId}

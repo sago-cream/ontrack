@@ -65,7 +65,7 @@ export const translations = {
         'settings.messageFormatArrivalOnly': '抵達時間',
         'settings.messageFormatRouteArrival': '路線與抵達',
         'settings.trainFilters': '列車篩選',
-        'settings.electronicTicketOnly': '僅顯示電子票證適用列車',
+        'settings.electronicTicketOnly': '使用電子票證（僅顯示可搭班次）',
         'settings.customizeMessage': '自訂分享訊息',
         'settings.messageEditorTitle': '分享訊息',
         'settings.messageEditorIntro':
@@ -231,6 +231,7 @@ export const translations = {
         'train.coastLine': '海線',
         'train.noTrainsAvailable': '查無可搭乘班次',
         'train.refreshLiveStatus': '更新即時狀態',
+        'train.selectToShare': '選擇行程後即可分享',
         'train.shareInfo': '分享資訊',
 
         'error.failedToLoadSchedule': '無法取得時刻表',
@@ -319,7 +320,7 @@ export const translations = {
         'settings.messageFormatRouteArrival': 'Route and arrival',
         'settings.trainFilters': 'Train filters',
         'settings.electronicTicketOnly':
-            'Only show trains that accept electronic fare cards',
+            'Use fare card prices and eligible trains only',
         'settings.customizeMessage': 'Customize share message',
         'settings.messageEditorTitle': 'Share Message',
         'settings.messageEditorIntro':
@@ -494,6 +495,7 @@ export const translations = {
         'train.coastLine': 'Coast Line',
         'train.noTrainsAvailable': 'No trains available',
         'train.refreshLiveStatus': 'Refresh live status',
+        'train.selectToShare': 'Select a journey to share',
         'train.shareInfo': 'Share info',
 
         'error.failedToLoadSchedule': 'Failed to load schedule',

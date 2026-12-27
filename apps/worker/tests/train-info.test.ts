@@ -6,6 +6,7 @@ import type { TDXFullTimetable, TDXODFare } from '../src/types';
 const timetable: TDXFullTimetable = {
     TrainInfo: {
         TrainNo: '123',
+        EndingStationID: '4400',
         TrainTypeName: { Zh_tw: '自強' },
         TrainTypeCode: '3',
         Direction: 1,
@@ -53,6 +54,8 @@ describe('train card data', () => {
             routeFares
         );
 
+        expect(train?.terminusId).toBe('4400');
+        expect(train?.destinationStation).toBe('臺中');
         expect(train?.tripLine).toBe(1);
         expect(train?.price).toBe(500);
     });
@@ -135,4 +138,17 @@ describe('timetable suspension mapping', () => {
             status: 'cancelled',
         });
     });
+});
+
+test('missing fare arrays and corrupt prices cannot hide a later adult fare', () => {
+    const fare = routeFares[0];
+    const partial = [
+        { ...fare, Fares: null },
+        { ...fare, Fares: [null, { ...fare.Fares[0], Price: -1 }] },
+        fare,
+    ] as unknown as TDXODFare[];
+    expect(
+        mapTrainToAppTrainInfo(timetable, '1000', '3300', new Map(), partial)
+            ?.price
+    ).toBe(500);
 });

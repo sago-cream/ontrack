@@ -1,4 +1,6 @@
+import { connectionTrains } from './connections';
 import { recordRouteInterest } from './d1';
+import { journeyFares } from './fares';
 import {
     getManualLiveRefreshClientBucket,
     isValidStationId,
@@ -9,6 +11,7 @@ import {
 import {
     ensureRouteTimetable,
     ensureStations,
+    ensureTimetable,
     getCachedRouteTimetable,
     getLiveBoardPolicy,
     getLiveBoardSnapshot,
@@ -275,21 +278,24 @@ function getTrainPrice(timetable: TDXFullTimetable, routeFares: TDXODFare[]) {
         return null;
     }
 
-    const matchingFare = routeFares.find(
-        (fare) =>
-            fare.Direction === timetable.TrainInfo.Direction &&
-            fare.TrainType === trainType
-    );
-    const adultFare = matchingFare?.Fares.find(
-        (fare) =>
-            fare.TicketType === 1 &&
-            fare.FareClass === 1 &&
-            fare.CabinClass === 1
-    );
-
-    return adultFare && Number.isFinite(adultFare.Price)
-        ? adultFare.Price
-        : null;
+    for (const row of routeFares) {
+        if (
+            row?.Direction !== timetable.TrainInfo.Direction ||
+            row.TrainType !== trainType ||
+            !Array.isArray(row.Fares)
+        )
+            continue;
+        const adultFare = row.Fares.find(
+            (fare) =>
+                fare?.TicketType === 1 &&
+                fare.FareClass === 1 &&
+                fare.CabinClass === 1 &&
+                Number.isFinite(fare.Price) &&
+                fare.Price > 0
+        );
+        if (adultFare) return adultFare.Price;
+    }
+    return null;
 }
 
 export function mapTrainToAppTrainInfo(
@@ -356,6 +362,7 @@ export function mapTrainToAppTrainInfo(
 
     return {
         trainNo,
+        terminusId: timetable.TrainInfo.EndingStationID,
         trainType: timetable.TrainInfo.TrainTypeName.Zh_tw,
         direction: timetable.TrainInfo.Direction,
         originStation: originStop.StationName.Zh_tw,
@@ -534,6 +541,25 @@ async function handleSchedule(
         liveData.status === 'fresh' && liveBoard
             ? new Map(Object.entries(liveBoard.data.delays))
             : new Map<string, number>();
+    let connections;
+    if (
+        url.searchParams.get('connections') === '1' &&
+        routeResult.cacheStatus !== 'warming'
+    ) {
+        try {
+            connections = connectionTrains(
+                await ensureTimetable(env, queryDate),
+                origin,
+                dest,
+                delayMap
+            );
+        } catch (error) {
+            // Serving an existing route is still possible during a national
+            // timetable outage. Avoid triggering legacy station-pair probes.
+            console.error('Failed to load transfer services:', error);
+            connections = { first: [], second: [], failed: true };
+        }
+    }
     const trains = routeResult.timetables
         .map((t) =>
             mapTrainToAppTrainInfo(t, origin, dest, delayMap, routeFares)
@@ -554,13 +580,17 @@ async function handleSchedule(
             origin: originStation,
             destination: destinationStation,
             trains,
+            connections,
+            journeyFares: journeyFares(routeFares),
             meta,
         },
         {
             status: routeResult.cacheStatus === 'warming' ? 202 : 200,
             headers: {
                 'Cache-Control':
-                    forceLiveRefresh || routeResult.cacheStatus === 'warming'
+                    forceLiveRefresh ||
+                    routeResult.cacheStatus === 'warming' ||
+                    (connections && 'failed' in connections)
                         ? 'no-store'
                         : 'public, s-maxage=60, stale-while-revalidate=300',
             },

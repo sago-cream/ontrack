@@ -33,7 +33,7 @@ struct ScheduleAcquisition {
         }
     }
 
-    typealias Fetch = (
+    typealias Fetch = @Sendable (
         _ origin: Station,
         _ destination: Station,
         _ date: Date,
@@ -45,13 +45,14 @@ struct ScheduleAcquisition {
     private let fetch: Fetch
     private let sleep: Sleep
 
-    init() {
+    init(includeTransfers: Bool = false) {
         fetch = { origin, destination, date, refreshLive in
             try await APIClient.shared.schedule(
                 origin: origin,
                 destination: destination,
                 date: date,
-                refreshLive: refreshLive
+                refreshLive: refreshLive,
+                includeTransfers: includeTransfers
             )
         }
         sleep = { nanoseconds in
@@ -91,5 +92,87 @@ struct ScheduleAcquisition {
         }
 
         return nil
+    }
+}
+
+extension ScheduleAcquisition {
+    // Legacy Workers serve only station pairs. Probe the three nearest useful
+    // interchanges once, without asking for a manual live refresh or retries.
+    func withLegacyConnections(_ schedule: ScheduleResponse, stations: [Station], date: Date) async -> ScheduleResponse {
+        guard schedule.connections == nil, schedule.meta?.scheduleCacheStatus != .warming,
+              !Task.isCancelled else { return schedule }
+        let origin = schedule.origin, destination = schedule.destination
+        let hubs = Self.legacyHubs(origin: origin, destination: destination, stations: stations)
+        let fetch = self.fetch
+        typealias Pair = (first: ScheduleResponse, second: ScheduleResponse)
+        let pairs = await withTaskGroup(of: Pair?.self, returning: [Pair].self) { group in
+            for hub in hubs {
+                group.addTask {
+                    do {
+                        try Task.checkCancellation()
+                        async let inbound = fetch(origin, hub, date, false)
+                        async let outbound = fetch(hub, destination, date, false)
+                        let (a, b) = try await (inbound, outbound)
+                        guard a.origin.id == origin.id, a.destination.id == hub.id,
+                              b.origin.id == hub.id, b.destination.id == destination.id,
+                              a.date == schedule.date, b.date == schedule.date,
+                              a.meta?.scheduleCacheStatus != .warming,
+                              b.meta?.scheduleCacheStatus != .warming else { return nil }
+                        return (a, b)
+                    } catch {
+                        return nil
+                    }
+                }
+            }
+            var pairs: [Pair] = []
+            for await pair in group {
+                if let pair { pairs.append(pair) }
+            }
+            return pairs
+        }
+        guard !Task.isCancelled else { return schedule }
+        var result = schedule
+        result.connections = TrainConnections(
+            first: pairs.flatMap { Self.legacyLegs($0.first, first: true) },
+            second: pairs.flatMap { Self.legacyLegs($0.second, first: false) },
+            failed: !hubs.isEmpty && pairs.isEmpty,
+            limited: true
+        )
+        return result
+    }
+
+    private static func legacyLegs(_ response: ScheduleResponse, first: Bool) -> [ConnectionTrain] {
+        let via = first ? response.destination.id : response.origin.id
+        return response.trains.map { train in
+            let time = first ? train.arrivalTime : train.departureTime
+            return ConnectionTrain(
+                trainNo: train.trainNo, trainType: train.trainType, direction: train.direction,
+                anchor: first ? train.departureTime : train.arrivalTime,
+                calls: [ConnectionCall(via, time, train.price, response.journeyFares?.km)],
+                delay: train.delay, terminusId: train.terminusId,
+                status: train.status, suspension: train.suspension
+            )
+        }
+    }
+
+    private static func legacyHubs(origin: Station, destination: Station, stations: [Station]) -> [Station] {
+        let names: Set<String> = [
+            "臺北", "板橋", "桃園", "中壢", "新竹", "竹南", "苗栗", "豐原", "臺中", "彰化", "二水", "斗六", "嘉義",
+            "臺南", "新左營", "高雄", "屏東", "枋寮", "臺東", "花蓮", "蘇澳新", "宜蘭", "瑞芳", "八堵", "七堵", "南港",
+        ]
+        func distance(_ a: Station, _ b: Station) -> Double {
+            guard let x = a.lat, let y = b.lat, let u = a.lon, let v = b.lon else { return .infinity }
+            return hypot(x - y, (u - v) * 0.91)
+        }
+        func cost(_ hub: Station) -> Double {
+            let a = distance(origin, hub), b = distance(hub, destination)
+            guard a.isFinite, b.isFinite else { return .infinity }
+            return a + b + 0.25 * abs(a - b)
+        }
+        var seen: Set<String> = [origin.id, destination.id]
+        let candidates = stations.filter {
+            names.contains($0.name.replacingOccurrences(of: "台", with: "臺")) && seen.insert($0.id).inserted
+        }
+        return Array(candidates.sorted { cost($0) < cost($1) }.prefix(3))
     }
 }

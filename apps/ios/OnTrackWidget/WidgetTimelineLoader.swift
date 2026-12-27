@@ -16,6 +16,15 @@ enum WidgetTimelineLoader {
             displayedAt: now
         )
         let refreshAfter = now.addingTimeInterval(refreshInterval)
+        // A reload triggered by the app must not immediately overwrite a chosen
+        // transfer with a background recommendation from the direct-only feed.
+        if let snapshot = fallbackSnapshot, snapshot.transferDate != nil,
+           snapshot.updatedAt.addingTimeInterval(refreshInterval) > now {
+            return WidgetTimelineResult(
+                entries: [TrainWidgetEntry(date: now, snapshot: snapshot)],
+                refreshAfter: snapshot.updatedAt.addingTimeInterval(refreshInterval)
+            )
+        }
         let context = WidgetRouteContextStore.load()
 
         do {

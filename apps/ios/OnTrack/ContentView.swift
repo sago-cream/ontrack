@@ -1,3 +1,4 @@
+import Combine
 import CoreLocation
 import SwiftUI
 import UIKit
@@ -100,7 +101,14 @@ struct ContentView: View {
     @State private var stations: [Station] = []
     @State private var timeSelection = TimeSelection.current()
     @State private var trains: [TrainInfo] = []
-    @State private var allScheduleTrains: [TrainInfo] = []
+    @AppStorage("ontrack_include_transfers") private var includeTransfers = false
+    @AppStorage("ontrack_transfer_minutes") private var minimumWait = 5
+    @State private var schedule: ScheduleResponse?
+    @State private var requestID = UUID()
+    @State private var fareRevision = UUID()
+    @State private var expandedTrainNo: String?
+    @State private var clearedSelection = false
+    private var isZh: Bool { AppLanguageSetting.current.isZh }
     @State private var selectedTrain: TrainInfo?
     @State private var isLoadingStations = false
     @State private var isLoadingSchedule = false
@@ -126,7 +134,7 @@ struct ContentView: View {
     ).autoconnect()
 
     private var stationMap: [String: Station] {
-        Dictionary(uniqueKeysWithValues: stations.map { ($0.id, $0) })
+        Dictionary(stations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private var stationChoice: StationChoice {
@@ -189,6 +197,10 @@ struct ContentView: View {
             return nil
         }
 
+        if let originStation, let message = selectedTrain.transferShareMessage(
+            on: timeSelection.scheduleDate, origin: originStation, destination: destinationStation
+        ) { return message }
+
         return ShareMessageTemplate.message(
             template: messageTemplate,
             legacyFormatRaw: messageFormatRaw,
@@ -203,6 +215,7 @@ struct ContentView: View {
             originId,
             destinationId,
             canLoadSchedule ? "ready" : "waiting",
+            includeTransfers ? "transfer" : "direct",
             timeSelection.mode.rawValue,
             Formatters.scheduleDate.string(from: timeSelection.date),
             Formatters.displayTime.string(from: timeSelection.date),
@@ -223,7 +236,7 @@ struct ContentView: View {
 
 #if DEBUG
     private var isShowcaseMode: Bool {
-        ProcessInfo.processInfo.environment["ONTRACK_SHOWCASE_DATA"] == "1"
+        APIClient.transferScenario != nil || ProcessInfo.processInfo.environment["ONTRACK_SHOWCASE_DATA"] == "1"
             || ProcessInfo.processInfo.arguments.contains("--showcase-data")
     }
 
@@ -242,17 +255,8 @@ struct ContentView: View {
                 OnTrackTheme.background
                     .ignoresSafeArea()
 
-                GeometryReader { proxy in
-                    let trainPanelRowCount = TrainPanelLayout.rowCount(
-                        isLoading: isLoadingSchedule,
-                        canLoadSchedule: canLoadSchedule,
-                        trainCount: trains.count
-                    )
-                    let trainPanelBottomInset = TrainPanelLayout.bottomInset(
-                        safeAreaInset: proxy.safeAreaInsets.bottom
-                    )
-
-                    ZStack(alignment: .bottom) {
+                VStack(spacing: OnTrackTheme.space2) {
+                    GeometryReader { proxy in
                         ScrollView {
                             VStack(alignment: .leading, spacing: OnTrackTheme.space4) {
                                 HStack(spacing: OnTrackTheme.space2) {
@@ -297,31 +301,26 @@ struct ContentView: View {
                                     onRequestLocationAccess: promptForAutoDetectedOrigin,
                                     onSwap: swapStations
                                 )
+                                if canLoadSchedule && stationPicker == nil {
+                                    journeyList
+                                        .frame(maxHeight: .infinity, alignment: .bottom)
+                                }
                             }
-                            .frame(maxWidth: OnTrackTheme.contentMaxWidth)
+                            .frame(maxWidth: OnTrackTheme.contentMaxWidth, minHeight: max(0, proxy.size.height - OnTrackTheme.space4))
                             .padding(.horizontal, OnTrackTheme.space5)
                             .padding(.top, OnTrackTheme.space3)
-                            .padding(.bottom, TrainPanelLayout.contentReserve(
-                                rowCount: trainPanelRowCount,
-                                bottomInset: trainPanelBottomInset
-                            ))
                             .frame(maxWidth: .infinity)
+                            .background(Color.clear.contentShape(Rectangle()).onTapGesture(perform: deselect))
                         }
-                        .scrollDisabled(true)
                         .scrollIndicators(.hidden)
-
-                        if stationPicker == nil {
-                            TrainBoardingPanel(
-                                message: shareMessage,
-                                selectedTrain: selectedTrain,
-                                trains: trains,
-                                isLoading: isLoadingSchedule,
-                                canLoadSchedule: canLoadSchedule,
-                                onSelect: selectTrain
-                            )
-                            .padding(.bottom, trainPanelBottomInset)
-                            .transition(.move(edge: .bottom))
-                        }
+                    }
+                    if stationPicker == nil {
+                        TrainBoardingPanel(
+                            message: shareMessage,
+                            selectedTrain: selectedTrain,
+                            canLoadSchedule: canLoadSchedule
+                        )
+                        .padding(.bottom, OnTrackTheme.space3)
                     }
                 }
 
@@ -376,11 +375,16 @@ struct ContentView: View {
             }
             .task(id: scheduleTaskID) {
                 trains = []
-                allScheduleTrains = []
+                schedule = nil
+                fareRevision = UUID()
                 selectedTrain = nil
+                clearedSelection = false
+                expandedTrainNo = nil
                 await loadSchedule()
             }
+            .task(id: fareRevision) { await fillTransferFares() }
             .onReceive(scheduleRefreshTimer) { _ in
+                guard !isLoadingSchedule else { return }
                 Task {
                     await loadSchedule()
                 }
@@ -416,8 +420,9 @@ struct ContentView: View {
 
                 fallbackToCachedOrigin()
             }
+            .onChange(of: minimumWait) { applyTrainFilter(reset: true) }
             .onChange(of: electronicTicketOnly) {
-                applyTrainFilter()
+                applyTrainFilter(reset: true)
             }
             .alert("OnTrack", isPresented: hasError) {
                 Button("OK", role: .cancel) {
@@ -448,6 +453,7 @@ struct ContentView: View {
                 appearanceRaw: $appearanceRaw,
                 messageFormatRaw: $messageFormatRaw,
                 electronicTicketOnly: $electronicTicketOnly,
+                minimumWait: $minimumWait,
                 messageTemplate: $messageTemplate,
                 originName: originStation?.displayName,
                 destinationName: destinationStation?.displayName,
@@ -526,10 +532,18 @@ struct ContentView: View {
 #if DEBUG
     private func applyShowcaseState() {
         setOrigin("1000", source: .geo)
-        destinationId = "1210"
+        destinationId = APIClient.transferScenario == nil ? "1210" : "3300"
+        if APIClient.transferScenario != nil {
+            includeTransfers = true
+            minimumWait = 5
+        }
         destinationSource = .cached
-        languageCode = AppLanguageSetting.zhTW.rawValue
-        appearanceRaw = AppAppearanceSetting.light.rawValue
+        if APIClient.transferScenario == nil || !ProcessInfo.processInfo.arguments.contains("-ontrack_language") {
+            languageCode = AppLanguageSetting.zhTW.rawValue
+        }
+        if APIClient.transferScenario == nil || !ProcessInfo.processInfo.arguments.contains("-ontrack_appearance") {
+            appearanceRaw = AppAppearanceSetting.light.rawValue
+        }
         activeSheet = opensSettingsScreenshot ? .settings : nil
 
         var components = Formatters.taipeiCalendar.dateComponents(
@@ -546,86 +560,155 @@ struct ContentView: View {
     }
 #endif
 
+    private var journeyList: some View {
+        VStack(alignment: .leading, spacing: OnTrackTheme.space2) {
+            HStack {
+                Text(includeTransfers ? (isZh ? "選擇行程" : "Routes") : AppText.selectTrain)
+                Spacer()
+                let label = isZh ? "包含轉乘" : "Include transfers"
+                Button { includeTransfers.toggle() } label: {
+                    HStack(spacing: OnTrackTheme.space2) {
+                        Text(label)
+                        Toggle(label, isOn: .constant(includeTransfers))
+                            .labelsHidden()
+                            .tint(OnTrackTheme.primary)
+                            .allowsHitTesting(false)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityRepresentation { Toggle(label, isOn: $includeTransfers) }
+            }
+            .font(OnTrackFont.metadata)
+            .foregroundStyle(OnTrackTheme.dimText)
+            if includeTransfers || electronicTicketOnly {
+                Text(filterDescription)
+                    .font(OnTrackFont.caption)
+                    .foregroundStyle(OnTrackTheme.dimText)
+            }
+            TrainListView(
+                trains: trains, selectedTrain: selectedTrain, isLoading: isLoadingSchedule,
+                canLoadSchedule: canLoadSchedule, usePlainEmptyState: true,
+                onSelect: selectTrain, expandedTrainNo: expandedTrainNo,
+                stationNames: stationMap.mapValues(\.displayName)
+            )
+        }
+        .padding(.vertical, 1)
+    }
+
+    private var filterDescription: String {
+        let ticket = electronicTicketOnly ? (isZh ? "電子票證普通卡" : "Adult fare card") : (isZh ? "成人票" : "Adult ticket")
+        guard includeTransfers else { return ticket }
+        if schedule != nil && (schedule?.connections == nil || schedule?.connections?.failed == true) {
+            return ticket + (isZh ? " · 暫無轉乘資料" : " · Transfer data unavailable")
+        }
+        if schedule?.connections?.limited == true {
+            return ticket + (isZh ? " · 僅查詢部分轉乘站" : " · Limited transfer stations")
+        }
+        let latest = timeSelection.mode == .arrival || timeSelection.mode == .lastTrain
+        return ticket + " · " + (latest ? (isZh ? "最晚出發優先" : "Latest departure") : (isZh ? "最早抵達優先" : "Earliest arrival"))
+    }
+
     private func loadSchedule(refreshLive: Bool = false) async {
+        let id = UUID()
+        requestID = id
+        let key = scheduleTaskID
+        isRefreshingLive = refreshLive
         guard canLoadSchedule, let originStation, let destinationStation else {
+            isLoadingSchedule = false
             return
         }
-
         isLoadingSchedule = true
-        if refreshLive {
-            isRefreshingLive = true
-        }
         defer {
-            isLoadingSchedule = false
-            if refreshLive {
+            if requestID == id {
+                isLoadingSchedule = false
                 isRefreshingLive = false
             }
         }
-
         do {
-            let response = try await ScheduleAcquisition().load(
-                route: StationChoice.Route(
-                    origin: originStation,
-                    destination: destinationStation
-                ),
-                date: timeSelection.scheduleDate,
-                intent: .foreground(refreshLive: refreshLive)
+            let response = try await ScheduleAcquisition(includeTransfers: includeTransfers).load(
+                route: StationChoice.Route(origin: originStation, destination: destinationStation),
+                date: timeSelection.scheduleDate, intent: .foreground(refreshLive: refreshLive)
             )
-
-            guard let response, response.meta?.scheduleCacheStatus != .warming else {
-                trains = []
-                allScheduleTrains = []
-                selectedTrain = nil
-                widgetScheduleMeta = nil
-                widgetScheduleFetchedAt = nil
-                WidgetSnapshotStore.clear()
+            guard !Task.isCancelled, requestID == id, key == scheduleTaskID else { return }
+            guard let response, response.origin.id == originId, response.destination.id == destinationId,
+                  response.date == Formatters.scheduleDate.string(from: timeSelection.scheduleDate) else {
+                clearSchedule()
                 return
             }
-
+            if includeTransfers && response.connections == nil && APIClient.transferScenario == nil {
+                let fallback = await ScheduleAcquisition().withLegacyConnections(
+                    response, stations: stations, date: timeSelection.scheduleDate
+                )
+                guard !Task.isCancelled, requestID == id, key == scheduleTaskID else { return }
+                schedule = fallback
+            } else {
+                schedule = response
+            }
             widgetScheduleMeta = response.meta
             widgetScheduleFetchedAt = Date()
-            let display = TrainDisplay.displaySchedule(
-                trains: electronicTicketOnly
-                    ? response.trains.filter(\.supportsElectronicTicket)
-                    : response.trains,
-                targetTime: timeSelection.scheduleTime,
-                timeMode: timeSelection.mode.scheduleMode
-            )
-            trains = display.trains
-            allScheduleTrains = response.trains
-            selectedTrain = display.recommendedTrain
-            if let recommendedTrain = display.recommendedTrain {
-                persistWidgetSnapshot(for: recommendedTrain)
-            } else {
-                WidgetSnapshotStore.clear()
-            }
-        } catch is CancellationError {
-            return
+            applyTrainFilter()
         } catch {
-            trains = []
-            allScheduleTrains = []
-            selectedTrain = nil
-            widgetScheduleMeta = nil
-            widgetScheduleFetchedAt = nil
+            guard !Task.isCancelled, requestID == id, key == scheduleTaskID else { return }
+            clearSchedule()
             errorMessage = error.localizedDescription
         }
     }
 
-    private func applyTrainFilter() {
-        let display = TrainDisplay.displaySchedule(
-            trains: electronicTicketOnly
-                ? allScheduleTrains.filter(\.supportsElectronicTicket)
-                : allScheduleTrains,
-            targetTime: timeSelection.scheduleTime,
-            timeMode: timeSelection.mode.scheduleMode
+    private func clearSchedule() {
+        schedule = nil
+        trains = []
+        selectedTrain = nil
+        expandedTrainNo = nil
+        widgetScheduleMeta = nil
+        widgetScheduleFetchedAt = nil
+        WidgetSnapshotStore.clear()
+    }
+
+    private func applyTrainFilter(reset: Bool = false) {
+        guard let schedule else { return }
+        let display = TrainDisplay.journeys(
+            schedule: schedule, stations: stations, targetTime: timeSelection.scheduleTime,
+            timeMode: timeSelection.mode, electronicTicketOnly: electronicTicketOnly,
+            minimumWait: includeTransfers ? minimumWait : 0
         )
         trains = display.trains
-        selectedTrain = display.recommendedTrain
-
-        if let recommendedTrain = display.recommendedTrain {
-            persistWidgetSnapshot(for: recommendedTrain)
+        fareRevision = UUID()
+        if reset { clearedSelection = false }
+        guard !clearedSelection else { return }
+        let previous = reset ? nil : selectedTrain?.id
+        selectedTrain = trains.first { $0.id == previous && $0.canBoard } ?? display.recommendedTrain
+        if previous != selectedTrain?.id || reset {
+            expandedTrainNo = selectedTrain?.transfer == nil ? nil : selectedTrain?.id
+        }
+        if let selectedTrain {
+            persistWidgetSnapshot(for: selectedTrain)
         } else {
             WidgetSnapshotStore.clear()
+        }
+    }
+
+    private func fillTransferFares() async {
+        guard !electronicTicketOnly, schedule?.connections?.limited != true, let originStation, let destinationStation else { return }
+        let revision = fareRevision
+        let date = timeSelection.scheduleDate
+        var visited = Set<String>()
+        for train in trains where train.price == nil {
+            guard let change = train.transfer, let via = stationMap[change.viaId],
+                  visited.insert(via.id).inserted else { continue }
+            do {
+                async let first = ScheduleAcquisition().load(route: .init(origin: originStation, destination: via), date: date, intent: .foreground(refreshLive: false))
+                async let second = ScheduleAcquisition().load(route: .init(origin: via, destination: destinationStation), date: date, intent: .foreground(refreshLive: false))
+                let pair = try await (first, second)
+                guard !Task.isCancelled, revision == fareRevision, originId == originStation.id, destinationId == destinationStation.id else { return }
+                guard let a = pair.0, let b = pair.1, a.origin.id == originStation.id,
+                      b.destination.id == destinationStation.id, a.date == schedule?.date else { continue }
+                trains = trains.map { TrainDisplay.pricedTransfer($0, firstSchedule: a, secondSchedule: b) }
+                if let selected = selectedTrain?.id { selectedTrain = trains.first { $0.id == selected } }
+            } catch {
+                if Task.isCancelled { return }
+                // A missing fare must not hide a usable connection.
+            }
         }
     }
 
@@ -641,8 +724,20 @@ struct ContentView: View {
 
     private func selectTrain(_ train: TrainInfo) {
         guard train.canBoard else { return }
+        if train.transfer != nil && train.id == selectedTrain?.id {
+            expandedTrainNo = expandedTrainNo == train.id ? nil : train.id
+            return
+        }
+        clearedSelection = false
+        expandedTrainNo = train.transfer == nil ? nil : train.id
         selectedTrain = train
         persistWidgetSnapshot(for: train)
+    }
+
+    private func deselect() {
+        clearedSelection = true
+        selectedTrain = nil
+        expandedTrainNo = nil
     }
 
     private func persistWidgetSnapshot(for train: TrainInfo) {
@@ -669,6 +764,7 @@ struct ContentView: View {
             meta: widgetScheduleMeta,
             projectedAt: projectedAt,
             fetchedAt: widgetScheduleFetchedAt ?? projectedAt,
+            journeyDate: timeSelection.scheduleDate,
             message: WidgetSnapshotProjection.MessageSettings(
                 template: messageTemplate,
                 legacyFormatRaw: messageFormatRaw
@@ -734,6 +830,9 @@ struct ContentView: View {
     }
 
     private func refreshAutoDetectedOrigin() {
+#if DEBUG
+        if isShowcaseMode { return }
+#endif
         requestAutoDetectedOrigin(allowPermissionPrompt: false)
     }
 
@@ -1540,6 +1639,8 @@ private struct TrainListView: View {
     let canLoadSchedule: Bool
     var usePlainEmptyState = false
     let onSelect: (TrainInfo) -> Void
+    let expandedTrainNo: String?
+    let stationNames: [String: String]
     @State private var selectionFeedbackTrigger = 0
 
     var body: some View {
@@ -1559,7 +1660,9 @@ private struct TrainListView: View {
                     ForEach(trains) { train in
                         TrainCard(
                             train: train,
-                            isSelected: selectedTrain?.trainNo == train.trainNo
+                            isSelected: selectedTrain?.trainNo == train.trainNo,
+                            isExpanded: expandedTrainNo == train.trainNo,
+                            stationNames: stationNames
                         ) {
                             selectionFeedbackTrigger += 1
                             onSelect(train)
@@ -1584,75 +1687,119 @@ private struct TrainListView: View {
 private struct TrainCard: View {
     let train: TrainInfo
     let isSelected: Bool
+    let isExpanded: Bool
+    let stationNames: [String: String]
     let onSelect: () -> Void
 
-    private var isDelayed: Bool {
-        !train.isCancelled && (train.delay ?? 0) > 0
+    private var isZh: Bool { AppLanguageSetting.current.isZh }
+    private var isDelayed: Bool { !train.isCancelled && (train.delay ?? 0) > 0 }
+    private var duration: String {
+        TrainDisplay.tripDuration(departure: train.departureTime, arrival: train.arrivalTime)
+    }
+    private var fare: String {
+        guard let price = TrainDisplay.price(train.price) else {
+            return train.transfer == nil ? "" : (isZh ? "票價未提供" : "No fare data")
+        }
+        return train.splitFare ? (isZh ? "分段購票 " : "2 tickets · ") + price : price
     }
 
     var body: some View {
         Group {
             if train.isCancelled {
-                cardContent
+                compactContent
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(accessibilityLabel)
+            } else if let change = train.transfer, isSelected && isExpanded {
+                timeline(change)
             } else {
-                Button(action: onSelect) { cardContent }
+                Button(action: onSelect) { compactContent }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(accessibilityLabel)
                     .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
-    }
-
-    private var cardContent: some View {
-        VStack(spacing: TrainPanelLayout.rowGap) {
-            HStack(spacing: OnTrackTheme.space2) {
-                timeCluster
-
-                Spacer(minLength: OnTrackTheme.space2)
-
-                Text(TrainDisplay.price(train.price) ?? "")
-                    .font(OnTrackFont.caption)
-                    .foregroundStyle(OnTrackTheme.dimText)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .frame(
-                        width: TrainPanelLayout.detailColumnWidth,
-                        alignment: .trailing
-                    )
-            }
-            .frame(height: TrainPanelLayout.topRowHeight)
-
-            HStack(spacing: OnTrackTheme.space2) {
-                trainIdentifier
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Text(TrainDisplay.tripLine(train.tripLine) ?? "")
-                    .frame(
-                        width: TrainPanelLayout.detailColumnWidth,
-                        alignment: .trailing
-                    )
-            }
-            .font(OnTrackFont.metadata.weight(.medium))
-            .foregroundStyle(OnTrackTheme.dimText)
-            .monospacedDigit()
-            .lineLimit(1)
-            .frame(height: TrainPanelLayout.bottomRowHeight)
-        }
-        .padding(.horizontal, TrainPanelLayout.cardHorizontalInset)
-        .padding(.vertical, TrainPanelLayout.cardVerticalInset)
-        .frame(maxWidth: .infinity)
-        .frame(height: TrainPanelLayout.trainCardHeight)
         .background(
             isSelected ? OnTrackTheme.primarySubtle : OnTrackTheme.panel,
             in: RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel)
         )
-        .contentShape(RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel))
         .overlay {
             RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel)
                 .strokeBorder(OnTrackTheme.border, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var compactContent: some View {
+        let price = Text(fare)
+            .font(OnTrackFont.caption)
+            .foregroundStyle(OnTrackTheme.dimText)
+            .monospacedDigit()
+            .multilineTextAlignment(.trailing)
+        return VStack(spacing: TrainPanelLayout.rowGap) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: OnTrackTheme.space2) {
+                    timeCluster
+                    Spacer(minLength: 0)
+                    price
+                }
+                VStack(alignment: .trailing, spacing: OnTrackTheme.space1) {
+                    timeCluster.frame(maxWidth: .infinity, alignment: .leading)
+                    price
+                }
+            }
+            .frame(minHeight: TrainPanelLayout.topRowHeight)
+
+            Group {
+                if let change = train.transfer {
+                    transferSummary(change)
+                        .font(OnTrackFont.label)
+                } else {
+                    HStack(spacing: OnTrackTheme.space2) {
+                        identifier(train)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let line = TrainDisplay.tripLine(train.tripLine) {
+                            Text(line)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                    .font(OnTrackFont.metadata.weight(.medium))
+                    .minimumScaleFactor(0.85)
+                }
+            }
+            .foregroundStyle(OnTrackTheme.dimText)
+            .monospacedDigit()
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: TrainPanelLayout.bottomRowHeight)
+        }
+        .padding(.horizontal, train.transfer == nil ? TrainPanelLayout.cardHorizontalInset : OnTrackTheme.space4)
+        .padding(.vertical, TrainPanelLayout.cardVerticalInset)
+        .frame(maxWidth: .infinity, minHeight: TrainPanelLayout.trainCardHeight)
+        .contentShape(RoundedRectangle(cornerRadius: OnTrackTheme.radiusPanel))
+    }
+
+    private func transferSummary(_ change: TrainTransfer) -> some View {
+        let station = Text(isZh ? "於\(change.via)轉乘" : "Change at \(change.via)")
+        let arrow = Image(decorative: "LucideArrowRight").accessibilityHidden(true)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: OnTrackTheme.space1) {
+                identifier(change.first)
+                arrow
+                identifier(change.second)
+                Spacer(minLength: OnTrackTheme.space1)
+                station
+            }
+            HStack(spacing: OnTrackTheme.space2) {
+                VStack(alignment: .leading, spacing: OnTrackTheme.space1) {
+                    identifier(change.first)
+                    HStack(spacing: OnTrackTheme.space1) {
+                        arrow
+                        identifier(change.second)
+                    }
+                }
+                Spacer(minLength: 0)
+                station.multilineTextAlignment(.trailing)
+            }
         }
     }
 
@@ -1666,10 +1813,7 @@ private struct TrainCard: View {
             )
 
             TripSeparator(
-                duration: train.isCancelled ? AppText.cancelled : TrainDisplay.tripDuration(
-                    departure: train.departureTime,
-                    arrival: train.arrivalTime
-                ),
+                duration: train.isCancelled ? AppText.cancelled : duration,
                 isCancelled: train.isCancelled
             )
 
@@ -1682,24 +1826,59 @@ private struct TrainCard: View {
         }
     }
 
-    private var trainIdentifier: some View {
-        HStack(spacing: OnTrackTheme.space1) {
-            Text(TrainDisplay.trainType(train.trainType))
-                .foregroundStyle(trainTypeColor)
-
-            Text(train.trainNo)
-        }
-        .minimumScaleFactor(0.85)
+    private func direction(_ leg: TrainInfo) -> String {
+        guard let id = leg.terminusId, let name = stationNames[id], !name.isEmpty else { return "" }
+        return isZh ? " 往\(name)" : " to \(name)"
     }
 
-    private var trainTypeColor: Color {
-        switch TrainDisplay.trainTypeEmphasis(train.trainType) {
-        case .neutral:
-            OnTrackTheme.dimText
-        case .mixed:
-            OnTrackTheme.primaryMixed
-        case .primary:
-            OnTrackTheme.primary
+    private func identifier(_ leg: TrainInfo) -> Text {
+        let color: Color = switch TrainDisplay.trainTypeEmphasis(leg.trainType) {
+        case .neutral: OnTrackTheme.dimText
+        case .mixed: OnTrackTheme.primaryMixed
+        case .primary: OnTrackTheme.primary
+        }
+        let type = Text(TrainDisplay.trainType(leg.trainType)).foregroundStyle(color)
+        return Text("\(type) \(leg.trainNo)\(direction(leg))")
+    }
+
+    private var totalFare: String {
+        guard let price = TrainDisplay.price(train.price) else { return fare }
+        let split = train.splitFare ? (isZh ? "分段購票 " : "2 tickets · ") : ""
+        return split + (isZh ? "共 " : "Total ") + price
+    }
+
+    private func timeline(_ change: TrainTransfer) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TransferLegView(
+                start: train.departureTime, end: change.reach,
+                origin: train.originStation, destination: change.via,
+                service: identifier(change.first), stops: change.firstStops, fare: totalFare
+            )
+            Text(isZh ? "換車 \(change.wait) 分" : "Change trains · \(change.wait) min")
+                .font(OnTrackFont.label)
+                .foregroundStyle(OnTrackTheme.dimText)
+                .padding(.leading, TransferLegView.inset)
+                .padding(.vertical, OnTrackTheme.space2)
+                .allowsHitTesting(false)
+            TransferLegView(
+                start: change.leave, end: train.arrivalTime,
+                origin: change.via, destination: train.destinationStation,
+                service: identifier(change.second), stops: change.secondStops
+            )
+        }
+        .foregroundStyle(OnTrackTheme.text)
+        .monospacedDigit()
+        .padding(.vertical, TrainPanelLayout.cardVerticalInset)
+        .padding(.horizontal, OnTrackTheme.space4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            // The stop disclosures are independent controls above this full-card target.
+            Button(action: onSelect) {
+                Color.clear.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isZh ? "收合\(change.via)轉乘" : "Collapse transfer at \(change.via)")
+            .accessibilityAddTraits(.isSelected)
         }
     }
 
@@ -1707,17 +1886,129 @@ private struct TrainCard: View {
         if train.isCancelled {
             return "\(TrainDisplay.trainType(train.trainType)) \(train.trainNo), \(train.departureTime)–\(train.arrivalTime), \(AppText.cancelled)"
         }
+        if let change = train.transfer {
+            let first = TrainDisplay.trainIdentifier(trainType: change.first.trainType, number: change.first.trainNo)
+            let second = TrainDisplay.trainIdentifier(trainType: change.second.trainType, number: change.second.trainNo)
+            let via = isZh ? "於\(change.via)轉乘" : "Change at \(change.via)"
+            return "\(train.departureTime), \(first)\(direction(change.first)), \(via), \(second)\(direction(change.second)), \(train.arrivalTime), \(duration), \(fare)"
+        }
         return AppText.trainAccessibilityLabel(
             type: TrainDisplay.trainType(train.trainType),
-            number: train.trainNo,
+            number: train.trainNo + direction(train),
             departure: train.departureTime,
             arrival: train.arrivalTime,
-            duration: TrainDisplay.tripDuration(departure: train.departureTime, arrival: train.arrivalTime),
+            duration: duration,
             price: TrainDisplay.price(train.price),
             tripLine: TrainDisplay.tripLine(train.tripLine),
             delay: train.delay,
             isSelected: isSelected
         )
+    }
+}
+
+private struct TransferLegView: View {
+    let start: String
+    let end: String
+    let origin: String
+    let destination: String
+    let service: Text
+    let stops: [String]?
+    var fare: String? = nil
+    @State private var showStops = false
+
+    static let inset: CGFloat = 22
+    private static let railAxis: CGFloat = 7
+    private static let railWidth: CGFloat = 2
+    private var isZh: Bool { AppLanguageSetting.current.isZh }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            event(start, origin, first: true)
+            VStack(alignment: .leading, spacing: 0) {
+                service.font(OnTrackFont.metadata.weight(.medium)).allowsHitTesting(false)
+                if let stops, !stops.isEmpty {
+                    Button { showStops.toggle() } label: {
+                        HStack(spacing: OnTrackTheme.space1) {
+                            Image(decorative: "LucideChevronRight")
+                                .rotationEffect(.degrees(showStops ? 90 : 0))
+                                .accessibilityHidden(true)
+                            Text(stopSummary(stops))
+                        }
+                        .padding(.vertical, OnTrackTheme.space2)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(showStops ? (isZh ? "已展開" : "Expanded") : (isZh ? "已收合" : "Collapsed"))
+                    if showStops {
+                        stopList(stops)
+                            .accessibilityLabel(stops.joined(separator: ", "))
+                            .padding(.bottom, OnTrackTheme.space2)
+                            .allowsHitTesting(false)
+                    }
+                } else {
+                    Text(stopSummary(stops))
+                        .padding(.vertical, OnTrackTheme.space1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .font(OnTrackFont.caption)
+            .foregroundStyle(OnTrackTheme.dimText)
+            .padding(.leading, Self.inset)
+            .padding(.top, OnTrackTheme.space1)
+            .background(alignment: .leading) { rail }
+            event(end, destination, first: false)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func event(_ time: String, _ name: String, first: Bool) -> some View {
+        HStack(spacing: OnTrackTheme.space2) {
+            Text(time).font(OnTrackFont.time).fixedSize()
+            Text(name).font(OnTrackFont.metadata)
+            if first, let fare {
+                Spacer(minLength: 0)
+                Text(fare)
+                    .font(OnTrackFont.label)
+                    .foregroundStyle(OnTrackTheme.dimText)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.leading, Self.inset)
+        .background(alignment: .leading) {
+            GeometryReader { proxy in
+                let center = proxy.size.height / 2
+                let radius: CGFloat = 6
+                rail.frame(height: max(0, center - radius))
+                    .offset(y: first ? center + radius : 0)
+                Image(decorative: "LucideCircle")
+                    .foregroundStyle(OnTrackTheme.primary)
+                    .accessibilityHidden(true)
+                    .position(x: Self.railAxis, y: proxy.size.height / 2)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var rail: some View {
+        Rectangle().fill(OnTrackTheme.primary).frame(width: Self.railWidth)
+            .offset(x: Self.railAxis - Self.railWidth / 2)
+            .allowsHitTesting(false)
+    }
+
+    private func stopList(_ stops: [String]) -> Text {
+        stops.dropFirst().reduce(Text(stops.first ?? "")) { result, stop in
+            Text("\(result) \(Image(decorative: "LucideArrowRight")) \(stop)")
+        }
+    }
+
+    private func stopSummary(_ stops: [String]?) -> String {
+        let minutes = TrainDisplay.tripMinutes(departure: start, arrival: end)
+        let duration = isZh ? "\(minutes) 分" : "\(minutes) min"
+        guard let stops else { return duration }
+        if stops.isEmpty { return duration + (isZh ? " · 直達" : " · Nonstop") }
+        return duration + (isZh ? " · \(stops.count) 站" : " · \(stops.count) " + (stops.count == 1 ? "stop" : "stops"))
     }
 }
 
@@ -1989,118 +2280,20 @@ private enum TrainPanelLayout {
     static let timeColumnWidth = OnTrackTheme.space6 * 2 + OnTrackTheme.space2
     static let tripSeparatorWidth = OnTrackTheme.space6 * 2 + OnTrackTheme.space5
     static let delayTextOffset = OnTrackTheme.space3 + 2
-    static let cardBorderAllowance: CGFloat = 1
-    static let maxVisibleRows = 4
-    static let loadingRows = 3
-
-    static var cardGap: CGFloat {
-        OnTrackTheme.space2
-    }
-
-    static var headerGap: CGFloat {
-        OnTrackTheme.space2
-    }
-
-    static var stackGap: CGFloat {
-        OnTrackTheme.space4
-    }
-
-    static func rowCount(isLoading: Bool, canLoadSchedule: Bool, trainCount: Int) -> Int {
-        if isLoading && trainCount == 0 {
-            return loadingRows
-        }
-
-        if !canLoadSchedule || trainCount == 0 {
-            return 0
-        }
-
-        return trainCount
-    }
-
-    static func visibleTrainStackHeight(rowCount: Int) -> CGFloat {
-        let visibleRows = min(maxVisibleRows, rowCount)
-        guard visibleRows > 0 else { return 0 }
-
-        return trainStackHeight(rowCount: visibleRows) + cardBorderAllowance * 2
-    }
-
-    static func bottomInset(safeAreaInset: CGFloat) -> CGFloat {
-        safeAreaInset
-    }
-
-    static func contentReserve(rowCount: Int, bottomInset: CGFloat) -> CGFloat {
-        visibleTrainStackHeight(rowCount: rowCount)
-            + (rowCount > 0 ? stackGap : 0)
-            + cardHeight
-            + bottomInset
-            + OnTrackTheme.space3
-    }
-
-    private static func trainStackHeight(rowCount: Int) -> CGFloat {
-        let rows = CGFloat(max(0, rowCount))
-        let gaps = CGFloat(max(0, rowCount - 1))
-
-        return trainCardHeight * rows + cardGap * gaps
-    }
+    static let cardGap = OnTrackTheme.space2
+    static let headerGap = OnTrackTheme.space2
 }
 
 private struct TrainBoardingPanel: View {
     let message: String?
     let selectedTrain: TrainInfo?
-    let trains: [TrainInfo]
-    let isLoading: Bool
     let canLoadSchedule: Bool
-    let onSelect: (TrainInfo) -> Void
 
     var body: some View {
-        VStack(spacing: TrainPanelLayout.stackGap) {
-            if trainListRowCount > 0 {
-                trainListSection
-            }
-            boardingSection
-        }
-        .frame(maxWidth: OnTrackTheme.contentMaxWidth)
-        .padding(.horizontal, OnTrackTheme.space5)
-        .frame(maxWidth: .infinity, alignment: .bottom)
-    }
-
-    private var trainListRowCount: Int {
-        TrainPanelLayout.rowCount(
-            isLoading: isLoading,
-            canLoadSchedule: canLoadSchedule,
-            trainCount: trains.count
-        )
-    }
-
-    private var trainListSection: some View {
-        VStack(alignment: .leading, spacing: TrainPanelLayout.headerGap) {
-            panelSectionHeader(AppText.selectTrain)
-            trainCards
-        }
-    }
-
-    private var trainCards: some View {
-        ScrollView {
-            TrainListView(
-                trains: trains,
-                selectedTrain: selectedTrain,
-                isLoading: isLoading,
-                canLoadSchedule: canLoadSchedule,
-                usePlainEmptyState: true
-            ) { train in
-                onSelect(train)
-            }
+        boardingSection
+            .frame(maxWidth: OnTrackTheme.contentMaxWidth)
+            .padding(.horizontal, OnTrackTheme.space5)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, TrainPanelLayout.cardBorderAllowance)
-        }
-        .scrollDisabled(trainListRowCount <= TrainPanelLayout.maxVisibleRows)
-        .scrollIndicators(.hidden)
-        .defaultScrollAnchor(.bottom)
-        .frame(
-            maxHeight: TrainPanelLayout.visibleTrainStackHeight(rowCount: trainListRowCount),
-            alignment: .bottom
-        )
-        .clipped()
     }
 
     private var boardingSection: some View {
@@ -2113,15 +2306,17 @@ private struct TrainBoardingPanel: View {
     private var shareCard: some View {
         HStack(spacing: OnTrackTheme.space3) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(boardingSummary)
+                boardingSummary
                     .font(OnTrackFont.control)
                     .foregroundStyle(selectedTrain == nil ? OnTrackTheme.dimText : OnTrackTheme.text)
-                    .lineLimit(1)
+                    .lineLimit(selectedTrain?.transfer == nil ? 1 : nil)
                     .truncationMode(.tail)
                     .monospacedDigit()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(summaryLabel)
 
             ShareLink(item: message ?? "") {
                 Image(systemName: "square.and.arrow.up")
@@ -2138,16 +2333,22 @@ private struct TrainBoardingPanel: View {
         .padding(.trailing, OnTrackTheme.space2)
         .padding(.vertical, OnTrackTheme.space2)
         .frame(maxWidth: .infinity)
-        .frame(height: TrainPanelLayout.cardHeight)
+        .frame(minHeight: TrainPanelLayout.cardHeight)
         .onTrackPanelSurface(cornerRadius: OnTrackTheme.radiusPanel, castsShadow: false)
     }
 
-    private var boardingSummary: String {
-        if let message, !message.isEmpty {
-            return message
+    private var summaryLabel: String {
+        if let train = selectedTrain, let change = train.transfer {
+            return "\(change.via) \(change.reach) → \(change.leave) · \(train.arrivalTime) \(change.second.destinationStation)"
         }
+        return message ?? (canLoadSchedule ? (AppLanguageSetting.current.isZh ? "選擇行程後即可分享" : "Select a journey to share") : AppText.chooseRoute)
+    }
 
-        return canLoadSchedule ? AppText.noTrainsAvailable : AppText.chooseRoute
+    private var boardingSummary: Text {
+        if let train = selectedTrain, let change = train.transfer {
+            return Text("\(change.via) \(change.reach) \(Image(decorative: "LucideArrowRight")) \(change.leave) · \(train.arrivalTime) \(change.second.destinationStation)")
+        }
+        return Text(summaryLabel)
     }
 
     private func panelSectionHeader(_ title: String) -> some View {
@@ -2166,6 +2367,7 @@ private struct SettingsSheet: View {
     @Binding var appearanceRaw: String
     @Binding var messageFormatRaw: String
     @Binding var electronicTicketOnly: Bool
+    @Binding var minimumWait: Int
     @Binding var messageTemplate: String
     let originName: String?
     let destinationName: String?
@@ -2258,6 +2460,12 @@ private struct SettingsSheet: View {
                                     title: AppText.electronicTicketOnly,
                                     isOn: $electronicTicketOnly
                                 )
+                                Picker(AppLanguageSetting.current.isZh ? "最短轉乘時間" : "Minimum transfer time", selection: $minimumWait) {
+                                    ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
+                                        Text("\(minutes)" + (AppLanguageSetting.current.isZh ? " 分鐘" : " min")).tag(minutes)
+                                    }
+                                }
+                                .pickerStyle(.menu)
                             }
 
                             SettingsDivider()
@@ -3203,6 +3411,7 @@ private struct IconPlainButton: View {
                 }
             }
             .frame(width: OnTrackTheme.iconButtonSize, height: OnTrackTheme.iconButtonSize)
+            .contentShape(Rectangle())
             .overlay(alignment: .topTrailing) {
                 if showsIndicator {
                     Circle()

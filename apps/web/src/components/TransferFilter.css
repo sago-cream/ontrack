@@ -1,0 +1,146 @@
+.transfer-mocks {
+    display: flex;
+    flex-wrap: wrap;
+    border: 1px dashed var(--color-danger);
+    border-radius: var(--radius-lg);
+    padding: var(--space-1) var(--space-2);
+    background: var(--color-danger-subtle);
+    color: var(--color-danger);
+
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+}
+.transfer-mocks small {
+    font-weight: var(--font-bold);
+}
+.transfer-mocks a {
+    flex: 1;
+    text-align: center;
+    border-radius: var(--radius-md);
+    padding: var(--space-2) 0;
+    color: var(--color-danger);
+    text-decoration: none;
+}
+.transfer-mocks [aria-current] {
+    background: var(--color-danger);
+    color: white;
+    font-weight: var(--font-medium);
+}
+
+.transfer-filter,
+.transfer-filter label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-dim);
+}
+.transfer-filter {
+    padding-right: var(--space-2);
+    min-height: var(--size-touch);
+}
+.train-boarding-list .transfer-filter .label-dim {
+    margin: 0 auto 0 0;
+    padding-right: 0;
+}
+.transfer-filter label {
+    cursor: pointer;
+    min-height: var(--size-touch);
+}
+.transfer-filter input {
+    appearance: none;
+    cursor: pointer;
+    width: 36px;
+    height: 22px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--color-border-strong);
+    margin: 0;
+}
+.transfer-filter input:checked {
+    background: var(--color-primary);
+}
+.transfer-filter input:before {
+    content: '';
+    display: block;
+    background: var(--color-primary-contrast);
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+}
+.transfer-filter input:checked:before {
+    transform: translateX(14px);
+}
+.transfer-note {
+    display: block;
+    color: var(--color-text-dim);
+    padding: 0 var(--space-3) var(--space-2);
+    font-size: var(--text-xs);
+}
+@media (max-width: 365px) {
+    .transfer-filter,
+    .transfer-filter label {
+        font-size: var(--text-xs);
+        gap: var(--space-1);
+    }
+    .transfer-filter .label-dim {
+        font-size: var(--text-xs);
+    }
+    .train-boarding-section .train-boarding-summary {
+        padding-left: var(--space-3);
+    }
+    .train-boarding-section .train-boarding-copy p {
+        font-size: var(--text-sm);
+    }
+}
+
+.train-boarding-copy p.transfer-summary {
+    white-space: normal;
+    text-wrap: balance;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+.train-boarding-list:has(.transfer-filter) .train-list-container {
+    overflow: visible;
+}
+
+/* Let the station picker scroll away with the results. Keep sharing reachable. */
+.app-container:has(.transfer-filter) {
+    padding-block: 0;
+}
+.app-main:has(.transfer-filter) {
+    height: 100dvh;
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding: var(--space-4) 2px 0;
+    margin-inline: -2px;
+}
+.app-main:has(.transfer-filter) > * {
+    flex-shrink: 0;
+}
+.train-boarding-panel:has(.transfer-filter) {
+    display: contents;
+}
+.train-boarding-panel:has(.transfer-filter) .train-boarding-list {
+    overflow: visible;
+    max-height: none;
+    flex: 1 0 auto;
+}
+.train-boarding-list:has(.transfer-filter input:checked) {
+    justify-content: flex-start;
+}
+.train-boarding-panel:has(.transfer-filter) .train-boarding-section {
+    order: 1;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--color-bg);
+    padding: 8px 0 calc(16px + env(safe-area-inset-bottom));
+}
+@media (max-height: 700px) {
+    .train-boarding-panel:has(.transfer-filter) .train-boarding-heading {
+        display: none;
+    }
+}

@@ -70,11 +70,12 @@
     );
 
     width: 100%;
-    height: var(--train-card-height);
+    min-height: var(--train-card-height);
+    flex-shrink: 0;
     padding: var(--space-3) var(--space-5);
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--train-card-side-column);
-    grid-template-rows: var(--space-6) var(--space-6);
+    grid-template-rows: repeat(2, minmax(var(--space-6), auto));
     column-gap: var(--space-2);
     row-gap: var(--train-card-row-gap);
     align-items: center;
@@ -271,4 +272,72 @@
 .train-card-cancelled .train-card-service {
     color: var(--color-text);
     font-weight: var(--font-semibold);
+}
+
+.train-card-info .train-card-identifier,
+.train-card-route,
+.transfer-card .train-card-price {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.transfer-card .train-card-price {
+    word-break: keep-all;
+    text-wrap: balance;
+}
+.transfer-card .train-card-info {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(32%, 1fr) fit-content(
+            29%
+        );
+    gap: 0 var(--space-1);
+}
+.train-card-next {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.transfer-card .train-card-info .train-card-identifier,
+.transfer-card .train-card-route {
+    font-size: var(--text-xs);
+}
+.train-direction {
+    font-weight: normal;
+}
+.transfer-card .train-card-route {
+    grid-column: 3;
+    grid-row: 1;
+}
+.train-card-arrow {
+    flex-shrink: 0;
+    color: var(--color-text-dim);
+}
+@media (max-width: 374px) {
+    .train-card {
+        --train-card-side-column: 72px;
+        --train-card-time-column: 48px;
+        --train-card-trip-column: 56px;
+        padding-inline: var(--space-3);
+    }
+    .train-card-route {
+        font-size: var(--text-xs);
+    }
+    .transfer-card .train-card-info {
+        grid-template-columns: minmax(0, 1fr) fit-content(38%);
+    }
+    .train-card-next {
+        grid-column: 1;
+    }
+    .transfer-card .train-card-route {
+        grid-area: 1/2/3/3;
+    }
+}
+.transfer-card .train-card-info:lang(en) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 32%);
+}
+.train-card-info:lang(en) .train-card-next {
+    grid-column: 1;
+}
+.transfer-card .train-card-info:lang(en) .train-card-route {
+    grid-area: 1/2/3/3;
 }
