@@ -6,7 +6,12 @@ import { RefreshCw, RotateCw, Settings } from 'lucide-react';
 import './App.css';
 import './native/parity.css';
 
-import { api, getUserSafeErrorMessage, isShowcaseMode } from './api/client';
+import {
+    api,
+    getUserSafeErrorMessage,
+    isShowcaseMode,
+    transferScenario,
+} from './api/client';
 import { SettingsSheet, type AppearanceMode } from './components/SettingsSheet';
 import { StationSelector } from './components/StationSelector';
 import { StationSelectorSkeleton } from './components/StationSelectorSkeleton';
@@ -125,7 +130,9 @@ function App() {
         setDestId,
         autoDetectOrigin,
         setAutoDetectOrigin,
-    } = usePersistence();
+    } = usePersistence(
+        transferScenario() ? { origin: '1000', dest: '3300' } : undefined
+    );
 
     const [stations, setStations] = useState<Station[]>([]);
     const [selectedTrainState, setSelectedTrainState] =
@@ -185,7 +192,11 @@ function App() {
     }, []);
 
     useEffect(() => {
-        if (!isShowcaseMode() || hasAppliedShowcaseRouteRef.current) {
+        if (
+            transferScenario() ||
+            !isShowcaseMode() ||
+            hasAppliedShowcaseRouteRef.current
+        ) {
             return;
         }
 

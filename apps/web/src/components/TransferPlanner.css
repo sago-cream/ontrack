@@ -120,3 +120,29 @@
     border-radius: var(--radius-lg);
     font-weight: var(--font-medium);
 }
+.transfer-mocks nav {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+}
+.transfer-mocks nav small {
+    margin-right: var(--space-2);
+}
+.transfer-mocks a {
+    flex: 1;
+    text-align: center;
+    border-radius: var(--radius-md);
+    padding: var(--space-2) 0;
+    color: var(--color-text-dim);
+    text-decoration: none;
+}
+.transfer-mocks [aria-current] {
+    background: var(--color-primary-subtle);
+    color: var(--color-primary);
+    font-weight: var(--font-medium);
+}
+.transfer-mocks > small {
+    display: block;
+    margin-top: var(--space-2);
+}

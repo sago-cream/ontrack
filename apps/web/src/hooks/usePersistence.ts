@@ -37,15 +37,17 @@ function setStorageItem(key: string, value: string) {
     }
 }
 
-export function usePersistence() {
-    const [originId, setOriginId] = useState<string>(() =>
-        getValidatedStationId(STORAGE_KEYS.ORIGIN)
+export function usePersistence(mockRoute?: { origin: string; dest: string }) {
+    const [originId, setOriginId] = useState<string>(
+        () => mockRoute?.origin ?? getValidatedStationId(STORAGE_KEYS.ORIGIN)
     );
-    const [destId, setDestId] = useState<string>(() =>
-        getValidatedStationId(STORAGE_KEYS.DEST)
+    const [destId, setDestId] = useState<string>(
+        () => mockRoute?.dest ?? getValidatedStationId(STORAGE_KEYS.DEST)
     );
     const [autoDetectOrigin, setAutoDetectOrigin] = useState<boolean>(
-        () => getStorageItem(STORAGE_KEYS.AUTO_DETECT_ORIGIN) === 'true'
+        () =>
+            !mockRoute &&
+            getStorageItem(STORAGE_KEYS.AUTO_DETECT_ORIGIN) === 'true'
     );
 
     const saveOrigin = useCallback((id: string) => {
@@ -65,6 +67,15 @@ export function usePersistence() {
         setStorageItem(STORAGE_KEYS.AUTO_DETECT_ORIGIN, String(value));
     }, []);
 
+    if (mockRoute)
+        return {
+            originId,
+            destId,
+            autoDetectOrigin,
+            setOriginId,
+            setDestId,
+            setAutoDetectOrigin,
+        };
     return {
         originId,
         setOriginId: saveOrigin,

@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react';
 import { Share, Split, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
-import { api, getUserSafeErrorMessage, isShowcaseMode } from '../api/client';
-import { storyTransferLeg } from '../fixtures/storyFixtures';
+import {
+    api,
+    getUserSafeErrorMessage,
+    isShowcaseMode,
+    transferScenario,
+} from '../api/client';
+import { storyTransferLeg, transferScenarios } from '../fixtures/storyFixtures';
 import { useI18n } from '../i18n/useI18n';
 import { isAndroid, NativeApp } from '../native/platform';
 import { useModal } from '../native/useModal';
@@ -35,7 +40,7 @@ interface Props {
 }
 
 export function TransferPlanner(props: Props) {
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(() => Boolean(transferScenario()));
     const { language, t } = useI18n();
     const modal = useModal(open, () => setOpen(false));
     const latest = props.mode === 'arrival' || props.mode === 'lastTrain';
@@ -115,6 +120,7 @@ function Planner({
     onDirect,
 }: Props) {
     const { language, t } = useI18n();
+    const mock = transferScenario();
     const en = language === 'en';
     const name = (id: string) => {
         const s = stations.find((s) => s.id === id);
@@ -281,6 +287,35 @@ function Planner({
         : 0;
     return (
         <div className='transfer-content'>
+            {mock && (
+                <div className='transfer-mocks'>
+                    <nav aria-label={en ? 'Mock scenarios' : '模擬情境'}>
+                        <small>{en ? 'Demo' : '模擬'}</small>
+                        {transferScenarios.map((key, i) => (
+                            <a
+                                key={key}
+                                href={'?showcase=1&transfer=' + key}
+                                aria-current={mock === key ? 'page' : undefined}
+                            >
+                                {
+                                    (en
+                                        ? ['Transfer', 'Delay', 'Direct']
+                                        : ['轉乘較快', '首班誤點', '直達較快'])[
+                                        i
+                                    ]
+                                }
+                            </a>
+                        ))}
+                    </nav>
+                    {mock === 'delay' && (
+                        <small>
+                            {en
+                                ? 'Train 1100 is 4 min late. Only 3 min remain at Banqiao.'
+                                : '1100 次誤點 4 分鐘，板橋只剩 3 分鐘換車。'}
+                        </small>
+                    )}
+                </div>
+            )}
             <div className='transfer-row'>
                 <strong>
                     {name(originId)} → {name(destId)}

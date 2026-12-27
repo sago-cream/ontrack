@@ -3,6 +3,8 @@ import {
     nativeStoryStations,
     storySchedule,
     storyStations,
+    transferMock,
+    transferScenarios,
     withServiceScenario,
 } from '../fixtures/storyFixtures';
 import type { TranslationKey } from '../i18n/translations';
@@ -56,6 +58,12 @@ export function isShowcaseMode() {
         typeof window !== 'undefined' &&
         new URLSearchParams(window.location.search).has('showcase')
     );
+}
+
+export function transferScenario() {
+    if (!isShowcaseMode()) return undefined;
+    const key = new URLSearchParams(window.location.search).get('transfer');
+    return transferScenarios.find((s) => s === key);
 }
 
 async function fetchJson<T>(url: string, retryCount = 0): Promise<T> {
@@ -204,7 +212,9 @@ function getStatusErrorMessage(statusCode: number | null, t: Translate) {
 export const api = {
     getStations: async (): Promise<Station[]> => {
         if (isShowcaseMode()) {
-            return usesNativeUI() ? nativeStoryStations : storyStations;
+            return transferScenario() || usesNativeUI()
+                ? nativeStoryStations
+                : storyStations;
         }
 
         const now = Date.now();
@@ -228,6 +238,8 @@ export const api = {
         options: { refreshLive?: boolean; connections?: boolean } = {}
     ) => {
         if (isShowcaseMode()) {
+            const mock = transferScenario();
+            if (mock) return transferMock(mock);
             return withServiceScenario(
                 usesNativeUI() ? nativeStorySchedule : storySchedule,
                 new URLSearchParams(window.location.search).get('service')

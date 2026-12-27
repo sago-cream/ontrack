@@ -189,3 +189,70 @@ export function storyTransferLeg(
         })),
     };
 }
+
+export const transferScenarios = ['fast', 'delay', 'direct'] as const;
+export type TransferScenario = (typeof transferScenarios)[number];
+
+// A seven-minute Banqiao connection loses to Hsinchu after a four-minute delay.
+export function transferMock(scenario: TransferScenario): ScheduleResponse {
+    const express = scenario === 'direct';
+    const delay = scenario === 'delay' ? 4 : 0;
+    return {
+        ...storySchedule,
+        trains: [
+            {
+                ...storyTrains[0],
+                trainNo: '2173',
+                trainType: '區間',
+                departureTime: '09:43',
+                arrivalTime: '13:15',
+                price: 322,
+            },
+            {
+                ...storyTrains[0],
+                trainNo: '131',
+                departureTime: '10:00',
+                arrivalTime: express ? '11:40' : '12:04',
+            },
+            storyTrains[2],
+        ],
+        connections: {
+            first: [
+                {
+                    trainNo: '1100',
+                    trainType: '區間',
+                    direction: 1,
+                    anchor: '09:45',
+                    delay,
+                    calls: [['1020', '09:55']],
+                },
+                {
+                    trainNo: '1135',
+                    trainType: '區間快',
+                    direction: 1,
+                    anchor: '09:50',
+                    delay: 0,
+                    calls: [['1210', '10:48']],
+                },
+            ],
+            second: [
+                {
+                    trainNo: '130',
+                    trainType: '自強',
+                    direction: 1,
+                    anchor: '11:45',
+                    delay: 0,
+                    calls: [['1020', '10:02']],
+                },
+                {
+                    trainNo: '137',
+                    trainType: '自強',
+                    direction: 1,
+                    anchor: '11:56',
+                    delay: 0,
+                    calls: [['1210', '11:03']],
+                },
+            ],
+        },
+    };
+}
