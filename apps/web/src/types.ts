@@ -57,7 +57,11 @@ export interface JourneyFares {
 }
 export interface ScheduleResponse {
     journeyFares?: JourneyFares;
-    connections?: { first: ConnectionTrain[]; second: ConnectionTrain[] };
+    connections?: {
+        first: ConnectionTrain[];
+        second: ConnectionTrain[];
+        failed?: boolean;
+    };
     date: string;
     origin: Station;
     destination: Station;

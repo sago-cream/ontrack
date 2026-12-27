@@ -139,3 +139,16 @@ describe('timetable suspension mapping', () => {
         });
     });
 });
+
+test('missing fare arrays and corrupt prices cannot hide a later adult fare', () => {
+    const fare = routeFares[0];
+    const partial = [
+        { ...fare, Fares: null },
+        { ...fare, Fares: [null, { ...fare.Fares[0], Price: -1 }] },
+        fare,
+    ] as unknown as TDXODFare[];
+    expect(
+        mapTrainToAppTrainInfo(timetable, '1000', '3300', new Map(), partial)
+            ?.price
+    ).toBe(500);
+});

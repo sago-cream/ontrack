@@ -167,8 +167,26 @@ export async function refreshTimetable(env: Env, date = getTaipeiDate()) {
         tier: 'basic',
         caller: 'daily-timetable-refresh',
     });
-    const timetables = data.TrainTimetables;
-    if (!Array.isArray(timetables) || timetables.length === 0) {
+    // One corrupt service must not poison every route derived from this day.
+    const timetables = Array.isArray(data.TrainTimetables)
+        ? data.TrainTimetables.filter((row) => {
+              if (!row) return false;
+              const { TrainInfo, StopTimes } = row;
+              return (
+                  typeof TrainInfo?.TrainNo === 'string' &&
+                  TrainInfo.TrainNo.length &&
+                  typeof TrainInfo.TrainTypeName?.Zh_tw === 'string' &&
+                  Array.isArray(StopTimes) &&
+                  StopTimes.length >= 2 &&
+                  StopTimes.every(
+                      (stop) =>
+                          typeof stop?.StationID === 'string' &&
+                          typeof stop.StationName?.Zh_tw === 'string'
+                  )
+              );
+          })
+        : [];
+    if (timetables.length === 0) {
         throw new TDXServiceError(
             'invalid-response',
             null,
@@ -193,7 +211,20 @@ async function refreshRouteFares(
             caller: 'route-fare-refresh',
         }
     );
-    const fares = Array.isArray(data) ? data : (data.ODFares ?? []);
+    const rows = Array.isArray(data) ? data : data.ODFares;
+    if (!Array.isArray(rows))
+        throw new TDXServiceError(
+            'invalid-response',
+            null,
+            'Invalid route fare response'
+        );
+    const fares = rows.filter((row) => Array.isArray(row?.Fares));
+    if (rows.length && !fares.length)
+        throw new TDXServiceError(
+            'invalid-response',
+            null,
+            'No usable route fare records'
+        );
 
     await upsertSnapshot(env, routeFareKey(origin, dest), fares, null);
     return fares;
@@ -299,12 +330,25 @@ async function refreshLiveBoardUncached(env: Env) {
     }
 
     const liveData =
-        response.data?.TrainLiveBoards ??
-        response.data?.TrainLiveBoardList ??
-        [];
-    const delays = Object.fromEntries(
-        liveData.map((train) => [train.TrainNo, train.DelayTime ?? 0])
-    );
+        response.data?.TrainLiveBoards ?? response.data?.TrainLiveBoardList;
+    if (!Array.isArray(liveData))
+        throw new TDXServiceError(
+            'invalid-response',
+            null,
+            'Invalid live board response'
+        );
+    const delays: Record<string, number> = {};
+    for (const train of liveData) {
+        const delay = train?.DelayTime;
+        if (
+            typeof train?.TrainNo === 'string' &&
+            delay != null &&
+            Number.isInteger(delay) &&
+            delay >= 0
+        ) {
+            delays[train.TrainNo] = delay;
+        }
+    }
     const snapshot: DelaySnapshot = { delays };
 
     await upsertSnapshot(env, LIVE_BOARD_KEY, snapshot, response.lastModified);

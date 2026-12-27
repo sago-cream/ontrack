@@ -1,13 +1,18 @@
 import { expect, spyOn, test } from 'bun:test';
 
+import worker from '../src/index';
 import {
     ensureRouteTimetable,
     ensureTimetable,
     getCachedRouteTimetable,
+    getRouteFares,
+    refreshLiveBoard,
     refreshTimetable,
+    routeFareKey,
     routeTimetableKey,
     timetableKey,
 } from '../src/refresh';
+import { getNextTaipeiDate } from '../src/time';
 import type { Env, TDXFullTimetable } from '../src/types';
 
 const date = '2026-11-24';
@@ -27,7 +32,7 @@ const train: TDXFullTimetable = {
     })),
 };
 
-function row(key: string, data: TDXFullTimetable[], fetchedAt: string) {
+function row(key: string, data: unknown, fetchedAt: string) {
     return {
         key,
         data: JSON.stringify(data),
@@ -179,5 +184,106 @@ test('reuses a populated national snapshot without an upstream call', async () =
         expect(fetch).not.toHaveBeenCalled();
     } finally {
         fetch.mockRestore();
+    }
+});
+
+test('a mixed national response keeps valid services without caching malformed rows', async () => {
+    const db = database([]);
+    const upstream = spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json({
+            TrainTimetables: [
+                null,
+                {},
+                train,
+                { ...train, StopTimes: [null, null] },
+            ],
+        })
+    );
+    try {
+        expect(await refreshTimetable(db.env, date)).toEqual([train]);
+        expect(JSON.parse(db.rows.get(dailyKey)!.data)).toEqual([train]);
+    } finally {
+        upstream.mockRestore();
+    }
+});
+
+test('only observed nonnegative integer delays enter the live snapshot', async () => {
+    const db = database([]);
+    const upstream = spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json({
+            TrainLiveBoards: [
+                null,
+                { TrainNo: '1', DelayTime: 0 },
+                { TrainNo: '2', DelayTime: 5 },
+                { TrainNo: '3' },
+                { TrainNo: '4', DelayTime: null },
+                { TrainNo: '5', DelayTime: -1 },
+                { TrainNo: '6', DelayTime: '12' },
+            ],
+        })
+    );
+    try {
+        expect(await refreshLiveBoard(db.env)).toEqual({
+            delays: { 1: 0, 2: 5 },
+        });
+    } finally {
+        upstream.mockRestore();
+    }
+});
+
+test('malformed fare response does not replace the last usable snapshot', async () => {
+    const key = routeFareKey('1210', '1000');
+    const stored = [{ TrainType: 3, Fares: [{ Price: 133 }] }];
+    const db = database([row(key, stored, '2020-01-01T00:00:00.000Z')]);
+    const upstream = spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json({ ODFares: [null, {}] })
+    );
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        expect(await getRouteFares(db.env, '1210', '1000')).toEqual(stored);
+        expect(db.writes()).toBe(0);
+    } finally {
+        upstream.mockRestore();
+        log.mockRestore();
+    }
+});
+
+test('a transfer outage still serves cached direct trains and does not cache the failure', async () => {
+    const now = new Date().toISOString();
+    const tomorrow = getNextTaipeiDate();
+    const db = database([
+        row(
+            'stations',
+            [
+                { id: '1210', name: '新竹', nameEn: 'Hsinchu' },
+                { id: '1000', name: '臺北', nameEn: 'Taipei' },
+            ],
+            now
+        ),
+        row(routeTimetableKey(tomorrow, '1210', '1000'), [train], now),
+        row(routeFareKey('1210', '1000'), [], now),
+    ]);
+    const upstream = spyOn(globalThis, 'fetch').mockRejectedValue(
+        new Error('timed out')
+    );
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        const response = await worker.fetch(
+            new Request(
+                `https://ontrack.test/api/schedule?origin=1210&dest=1000&date=${tomorrow}&connections=1`
+            ),
+            db.env,
+            { waitUntil() {}, passThroughOnException() {}, props: undefined }
+        );
+        expect(response.status).toBe(200);
+        expect(response.headers.get('Cache-Control')).toBe('no-store');
+        expect(await response.json()).toMatchObject({
+            trains: [{ trainNo: '1234' }],
+            connections: { first: [], second: [], failed: true },
+        });
+        expect(upstream).toHaveBeenCalledTimes(1);
+    } finally {
+        upstream.mockRestore();
+        log.mockRestore();
     }
 });

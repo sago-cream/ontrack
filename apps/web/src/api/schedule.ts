@@ -98,6 +98,10 @@ export function normalizeSchedule(
         ...data,
         trains: directServices(data.trains),
         connections: connections && {
+            failed:
+                connections.failed === true ||
+                !Array.isArray(connections.first) ||
+                !Array.isArray(connections.second),
             first: connectionServices(connections.first, origin, dest),
             second: connectionServices(connections.second, origin, dest),
         },

@@ -4,20 +4,20 @@ import type { TDXODFare } from './types';
 // Use the shortest published fare distance for a single tap-in/tap-out.
 export function journeyFares(rows: TDXODFare[]) {
     const distances = rows
-        .map((row) => row.TravelDistance)
+        .map((row) => row?.TravelDistance)
         .filter((d) => Number.isFinite(d) && d > 0);
     const km = distances.length ? Math.min(...distances) : undefined;
     function adult(types: number[], ticket: number) {
         const prices = rows
             .filter(
                 (row) =>
-                    types.includes(row.TrainType) &&
+                    types.includes(row?.TrainType) &&
                     (!km || row.TravelDistance === km)
             )
             .flatMap((row) => row.Fares)
             .filter(
                 (f) =>
-                    f.TicketType === ticket &&
+                    f?.TicketType === ticket &&
                     f.CabinClass === 1 &&
                     f.FareClass === 1 &&
                     Number.isFinite(f.Price) &&

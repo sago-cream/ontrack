@@ -1,9 +1,10 @@
 import { expect, spyOn, test } from 'bun:test';
 
-import { transferMock } from '../fixtures/storyFixtures';
+import { transferMock, transferStations } from '../fixtures/storyFixtures';
 import { groupCalls, rankedTrains } from '../transfers';
 import type { ScheduleResponse } from '../types';
 import { api } from './client';
+import { loadConnections } from './connections';
 import { normalizeSchedule } from './schedule';
 
 const example = transferMock('fast');
@@ -134,5 +135,63 @@ test('cancelled connection legs are not reclassified as running when delay is ze
             connections: { first: [{ ...first[0], ...cancellation }], second },
         });
         expect(groupCalls(data).every((g) => !g.first.length)).toBe(true);
+    }
+});
+
+test('connection outages preserve direct routes and do not fan out into legacy probes', async () => {
+    const fetch = spyOn(api, 'getSchedule').mockRejectedValue(
+        new Error('Unexpected legacy probe')
+    );
+    try {
+        const data = normalize({
+            connections: { first: [], second: [], failed: true },
+        });
+        expect(data.trains).toHaveLength(example.trains.length);
+        expect(await loadConnections(data, transferStations)).toEqual({
+            groups: [],
+            failed: true,
+        });
+        expect(fetch).not.toHaveBeenCalled();
+    } finally {
+        fetch.mockRestore();
+    }
+});
+
+test('legacy fallback isolates unavailable pairs and reports warming while preserving complete alternatives', async () => {
+    const fetch = spyOn(api, 'getSchedule').mockImplementation(
+        async (from, to) => {
+            if (from === '1210') throw new Error('failed');
+            return {
+                ...example,
+                meta:
+                    to === '1020'
+                        ? {
+                              scheduleCacheStatus: 'warming',
+                              scheduleSnapshotFetchedAt: null,
+                              liveDataStatus: 'unavailable',
+                              liveDataFetchedAt: null,
+                              liveDataAgeSeconds: null,
+                          }
+                        : undefined,
+            };
+        }
+    );
+    try {
+        const legacy = normalize({ connections: undefined });
+        const result = await loadConnections(
+            legacy,
+            transferStations.filter((s) =>
+                ['1000', '1020', '1210', '3300'].includes(s.id)
+            )
+        );
+        expect(fetch).toHaveBeenCalledTimes(4);
+        expect(result).toMatchObject({
+            warming: true,
+            limited: true,
+            failed: true,
+        });
+        expect(result.groups.map((g) => g.id)).toEqual(['1020']);
+    } finally {
+        fetch.mockRestore();
     }
 });

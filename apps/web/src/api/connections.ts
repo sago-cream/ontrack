@@ -13,7 +13,11 @@ export async function loadConnections(
     schedule: ScheduleResponse,
     stations: Station[]
 ): Promise<Connections> {
-    if (schedule.connections) return { groups: groupCalls(schedule) };
+    if (schedule.connections)
+        return {
+            groups: groupCalls(schedule),
+            failed: schedule.connections.failed,
+        };
     const { origin, destination, date } = schedule;
     const choices = stations.filter(
         (s) => s.id !== origin.id && s.id !== destination.id
