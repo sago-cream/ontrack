@@ -23,6 +23,44 @@ class EmulatorSetupTest(unittest.TestCase):
             self.assertIn('android-prepare-ci-webview.sh', attempt)
             self.assertIn('scripts/android-test-device.sh --prepared', attempt)
 
+    def test_prepared_runner_waits_for_boot_and_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runner = root / 'android-test-device.sh'
+            shutil.copy(ROOT / 'scripts' / runner.name, runner)
+            (root / 'android-common.sh').write_text("""
+android_require_command() { :; }
+adb() { echo 'List of devices attached'; echo 'emulator-5554 device'; }
+android_gradle() { echo "gradle $*"; }
+timeout() {
+    shift
+    case "$*" in
+        'adb shell getprop ro.build.version.sdk') echo "$SDK" ;;
+        'adb shell am wait-for-broadcast-barrier --flush-broadcast-loopers')
+            echo barrier
+            return "$BARRIER_STATUS" ;;
+        *) return 99 ;;
+    esac
+}
+""")
+
+            def run(sdk, status):
+                env = dict(PATH=os.environ['PATH'], CI='true', SDK=sdk, BARRIER_STATUS=status)
+                return subprocess.run(['bash', runner, '--prepared'], env=env,
+                                      capture_output=True, text=True)
+
+            ready = run('36', '0')
+            self.assertEqual(ready.returncode, 0, ready.stderr)
+            self.assertIn('barrier', ready.stdout)
+            self.assertLess(ready.stdout.index('barrier'), ready.stdout.index('gradle'))
+            stalled = run('36', '124')
+            self.assertEqual(stalled.returncode, 124)
+            self.assertNotIn('gradle', stalled.stdout)
+            legacy = run('24', '124')
+            self.assertEqual(legacy.returncode, 0, legacy.stderr)
+            self.assertIn(':app:connectedDebugAndroidTest', legacy.stdout)
+            self.assertNotIn('barrier', legacy.stdout)
+
     def run_setup(self, **overrides):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
