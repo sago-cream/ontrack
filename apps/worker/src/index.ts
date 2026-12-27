@@ -374,6 +374,7 @@ export function mapTrainToAppTrainInfo(
 
     return {
         trainNo,
+        terminusId: timetable.TrainInfo.EndingStationID,
         trainType: timetable.TrainInfo.TrainTypeName.Zh_tw,
         direction: timetable.TrainInfo.Direction,
         originStation: originStop.StationName.Zh_tw,

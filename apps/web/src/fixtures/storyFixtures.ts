@@ -27,6 +27,7 @@ export const storyStations: Station[] = [
 export const storyTrains: TrainInfo[] = [
     {
         trainNo: '123',
+        terminusId: '3300',
         trainType: '自強',
         direction: 0,
         originStation: '臺北',
@@ -40,6 +41,7 @@ export const storyTrains: TrainInfo[] = [
     },
     {
         trainNo: '125',
+        terminusId: '3300',
         trainType: '自強',
         direction: 0,
         originStation: '臺北',
@@ -53,6 +55,7 @@ export const storyTrains: TrainInfo[] = [
     },
     {
         trainNo: '127',
+        terminusId: '3300',
         trainType: '區間快',
         direction: 0,
         originStation: '臺北',
@@ -101,6 +104,7 @@ export const nativeStorySchedule: ScheduleResponse = {
         ['129', '區間', '10:38', '11:56', 2, 322, 0],
     ].map((row) => ({
         trainNo: String(row[0]),
+        terminusId: '1210',
         trainType: String(row[1]),
         departureTime: String(row[2]),
         arrivalTime: String(row[3]),
@@ -230,6 +234,7 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
             {
                 ...storyTrains[0],
                 trainNo: '131',
+                terminusId: '4400',
                 departureTime: '10:00',
                 arrivalTime: express ? '11:40' : '12:04',
             },

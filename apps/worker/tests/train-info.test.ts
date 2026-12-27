@@ -6,6 +6,7 @@ import type { TDXFullTimetable, TDXODFare } from '../src/types';
 const timetable: TDXFullTimetable = {
     TrainInfo: {
         TrainNo: '123',
+        EndingStationID: '4400',
         TrainTypeName: { Zh_tw: '自強' },
         TrainTypeCode: '3',
         Direction: 1,
@@ -53,6 +54,8 @@ describe('train card data', () => {
             routeFares
         );
 
+        expect(train?.terminusId).toBe('4400');
+        expect(train?.destinationStation).toBe('臺中');
         expect(train?.tripLine).toBe(1);
         expect(train?.price).toBe(500);
     });

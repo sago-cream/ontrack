@@ -79,6 +79,7 @@ export interface TDXODFareResponse {
 }
 
 export interface TrainInfo {
+    terminusId?: string;
     trainNo: string;
     trainType: string;
     direction: number;

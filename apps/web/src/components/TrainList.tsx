@@ -77,6 +77,17 @@ function getTrainTypeEmphasis(trainType: string): TrainTypeEmphasis {
     return 'neutral';
 }
 
+function directionLabel(
+    train: TrainInfo,
+    language: string,
+    stationName?: (id: string) => string
+) {
+    const terminus = train.terminusId && stationName?.(train.terminusId);
+    return terminus && terminus !== train.terminusId
+        ? (language === 'en' ? 'to ' : '往') + terminus
+        : '';
+}
+
 function TrainIdentifier({
     train,
     language,
@@ -87,20 +98,14 @@ function TrainIdentifier({
     language: string;
 }) {
     const emphasis = getTrainTypeEmphasis(train.trainType);
-    const terminus = train.terminusId && stationName?.(train.terminusId);
+    const direction = directionLabel(train, language, stationName);
     return (
         <span className='train-card-identifier'>
             <span className={`train-card-type train-card-type-${emphasis}`}>
                 {parseTrainType(train.trainType, language)}
             </span>{' '}
             {train.trainNo}
-            {terminus && terminus !== train.terminusId && (
-                <span className='train-direction'>
-                    {' '}
-                    {language === 'en' ? 'to ' : '往'}
-                    {terminus}
-                </span>
-            )}
+            {direction && <span className='train-direction'> {direction}</span>}
         </span>
     );
 }
@@ -680,6 +685,7 @@ export function TrainList({
                         const trainLabel = [
                             isSelected ? t('train.selected') : '',
                             `${trainType} ${trainData.trainNo}`,
+                            directionLabel(trainData, language, stationName),
                             t('train.departureAt', {
                                 time: trainData.departureTime,
                             }),
@@ -818,9 +824,7 @@ export function TrainList({
                                     <TrainIdentifier
                                         train={change?.first ?? train}
                                         language={language}
-                                        stationName={
-                                            change ? stationName : undefined
-                                        }
+                                        stationName={stationName}
                                     />
                                     {change && (
                                         <>
