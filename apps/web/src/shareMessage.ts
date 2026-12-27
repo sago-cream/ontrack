@@ -196,7 +196,7 @@ export function createShareMessageTemplateValues({
         arrivalTime,
         departureTime: addMinutes(train.departureTime, train.delay ?? 0),
         trainType,
-        trainNumber: train.trainNo,
+        trainNumber: train.transfer?.second.trainNo ?? train.trainNo,
         origin,
         destination,
         duration: formatDuration(train.departureTime, train.arrivalTime),

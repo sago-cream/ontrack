@@ -7,7 +7,7 @@ enum WidgetSnapshotProjectionTests {
         ignoresCancelledRecommendedTrains()
         removesLiveStatusFromStoredSnapshots()
         serviceAvailability()
-        sharesBothTransferLegs()
+        sharesTransferUsingSavedFormat()
         print("WidgetSnapshotProjectionTests passed")
     }
 
@@ -100,7 +100,7 @@ enum WidgetSnapshotProjectionTests {
         expect(project(source: .selected(primary: partial, cards: [partial]), projectedAt: fetchedAt) != nil, "partial flag alone cannot invalidate the selected journey")
     }
 
-    private static func sharesBothTransferLegs() {
+    private static func sharesTransferUsingSavedFormat() {
         let first = train(number: "1100", departure: "09:41", arrival: "09:51", delay: 4, status: .delayed)
         let second = train(number: "130", departure: "10:02", arrival: "11:45", delay: 0, status: .onTime)
         var journey = train(number: "1100:1020:130", departure: "09:45", arrival: "11:45", delay: 0, status: .unknown)
@@ -113,15 +113,20 @@ enum WidgetSnapshotProjectionTests {
             source: .selected(primary: journey, cards: [first, journey]),
             origin: origin, destination: destination, meta: freshMeta,
             projectedAt: fetchedAt, fetchedAt: fetchedAt, journeyDate: tomorrow,
-            message: .init(template: "{{trainNo}}", legacyFormatRaw: "arrivalOnly")
+            message: .init(template: "", legacyFormatRaw: "arrivalOnly")
         ) else { fatalError("Selected transfers must produce widget content") }
         expect(snapshot.delayMinutes == nil, "journey times already include each leg’s delay")
         expect(snapshot.transferDate == tomorrow, "use the selected service date")
         expect(snapshot.trainIdentifier == snapshot.displayedTrainCards.last?.trainIdentifier, "card and widget should agree")
         expect(!snapshot.trainIdentifier.contains("1020") && !snapshot.shareMessage.contains("1020"), "never expose internal IDs")
-        for value in ["1100", "130", "09:45", "09:55", "10:02", "11:45", "板橋", Formatters.scheduleDate.string(from: tomorrow)] {
-            expect(snapshot.shareMessage.contains(value), "missing transfer detail: \(value)")
-        }
+        let expected = AppLanguageSetting.current.isZh ? "11:45到新竹" : "Arrive at Hsinchu at 11:45"
+        expect(snapshot.shareMessage == expected, "default transfer share only includes arrival and destination")
+        expect(snapshot.trainIdentifier.contains("1100") && snapshot.trainIdentifier.contains("130"), "widget shows both legs")
+        let custom = ShareMessageTemplate.message(
+            template: "{{departureTime}}–{{arrivalTime}} #{{trainNumber}}", legacyFormatRaw: "arrivalOnly",
+            train: journey, origin: origin, destination: destination
+        )
+        expect(custom == "09:45–11:45 #130", "custom sharing uses trip times and the arriving service")
         let decoded = try? JSONDecoder().decode(WidgetSnapshot.self, from: JSONEncoder().encode(snapshot))
         expect(decoded == snapshot, "widget storage preserves transfer information")
     }

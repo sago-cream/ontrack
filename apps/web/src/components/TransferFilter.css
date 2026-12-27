@@ -92,13 +92,6 @@
     }
 }
 
-.train-boarding-copy p.transfer-summary {
-    white-space: normal;
-    text-wrap: balance;
-    word-break: keep-all;
-    overflow-wrap: anywhere;
-}
-
 .train-boarding-list:has(.transfer-filter) .train-list-container {
     overflow: visible;
 }
