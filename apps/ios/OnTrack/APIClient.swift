@@ -3,6 +3,19 @@ import Foundation
 actor APIClient {
     static let shared = APIClient()
 
+    static let transferScenario: String? = {
+#if DEBUG
+        let process = ProcessInfo.processInfo
+        let args = process.arguments
+        let argument = args.firstIndex(of: "-OnTrackTransfer").flatMap { args.dropFirst($0 + 1).first }
+        if let value = argument ?? process.environment["ONTRACK_TRANSFER"],
+           ["fast", "delay", "direct", "long", "missing", "empty", "cancelled"].contains(value) {
+            return value
+        }
+#endif
+        return nil
+    }()
+
     private static let defaultBaseURL = URL(string: "https://ontrack.hsichen.dev")!
 
     private let baseURL = APIClient.resolveBaseURL()
@@ -11,6 +24,9 @@ actor APIClient {
 
     func stations() async throws -> [Station] {
 #if DEBUG
+        if let scenario = Self.transferScenario {
+            return MockAPI.transferStations(longNames: scenario == "long")
+        }
         if usesMockData {
             return MockAPI.stations
         }
@@ -23,9 +39,16 @@ actor APIClient {
         origin: Station,
         destination: Station,
         date: Date = Date(),
-        refreshLive: Bool = false
+        refreshLive: Bool = false,
+        includeTransfers: Bool = false
     ) async throws -> ScheduleResponse {
 #if DEBUG
+        if let scenario = Self.transferScenario {
+            return MockAPI.transferSchedule(
+                scenario: scenario, origin: origin, destination: destination, date: date,
+                includeTransfers: includeTransfers
+            )
+        }
         if usesMockData {
             return MockAPI.schedule(origin: origin, destination: destination, date: date)
         }
@@ -38,6 +61,9 @@ actor APIClient {
             URLQueryItem(name: "dest", value: destination.id),
             URLQueryItem(name: "date", value: Formatters.scheduleDate.string(from: date)),
         ]
+        if includeTransfers {
+            components.queryItems?.append(URLQueryItem(name: "connections", value: "1"))
+        }
         if refreshLive {
             components.queryItems?.append(URLQueryItem(name: "refreshLive", value: "1"))
         }
@@ -163,12 +189,94 @@ private enum MockAPI {
         Station(id: "4400", name: "高雄", nameEn: "Kaohsiung", lat: 22.63946, lon: 120.30292),
     ]
 
+    static func transferStations(longNames: Bool) -> [Station] {
+        let extra = [
+            ("1010", "萬華", "Wanhua"), ("1040", "樹林", "Shulin"),
+            ("1120", "楊梅", "Yangmei"), ("1190", "竹北", "Zhubei"),
+            ("3230", "豐原", "Fengyuan"), ("5000", "屏東", "Pingtung"),
+        ]
+        let all = stations + extra.map {
+            Station(id: $0.0, name: $0.1, nameEn: $0.2, lat: nil, lon: nil)
+        }
+        guard longNames else { return all }
+        return all.map { station in
+            Station(
+                id: station.id, name: station.name + "鐵路客運轉運中心",
+                nameEn: station.nameEn + " Central Intercity Railway Station",
+                lat: station.lat, lon: station.lon
+            )
+        }
+    }
+
+    static func transferSchedule(
+        scenario: String, origin: Station, destination: Station, date: Date, includeTransfers: Bool
+    ) -> ScheduleResponse {
+        let missing = scenario == "missing"
+        let cancelled = scenario == "cancelled"
+        let long = scenario == "long"
+        let empty = scenario == "empty" || origin.id != "1000" || destination.id != "3300"
+        func direct(_ number: String, _ type: String, _ start: String, _ end: String, _ price: Int) -> TrainInfo {
+            var train = TrainInfo(
+                trainNo: number, trainType: type, direction: 1, originStation: origin.name,
+                destinationStation: destination.name, departureTime: start, arrivalTime: end,
+                tripLine: number == "127" ? 2 : 1, price: missing ? nil : price,
+                delay: missing ? nil : 0, status: cancelled ? .cancelled : missing ? .unknown : .onTime
+            )
+            train.terminusId = missing ? nil : number == "131" ? "4400" : "3300"
+            return train
+        }
+
+        let directTrains = [
+            direct("2173", "區間", "09:43", "13:15", 322),
+            direct("131", "自強", "10:00", scenario == "direct" ? "11:40" : "12:04", 500),
+            direct("127", "區間快", "10:05", "12:47", 322),
+        ]
+        let first = [
+            ConnectionTrain(
+                trainNo: long ? "11001234" : "1100", trainType: "區間", direction: 1, anchor: "09:45",
+                calls: [missing ? ConnectionCall("1020", "09:55") : ConnectionCall("1020", "09:55", 22, 7.2)],
+                delay: missing ? nil : scenario == "delay" ? 4 : 0, terminusId: missing ? nil : "1210",
+                stopIds: missing ? nil : ["1010", "1020"]
+            ),
+            ConnectionTrain(
+                trainNo: "1135", trainType: "區間快", direction: 1, anchor: "09:50",
+                calls: [ConnectionCall("1210", "10:48", 163, 78.1)], delay: 0,
+                terminusId: "3160", stopIds: ["1010", "1020", "1040", "1080", "1100", "1120", "1190", "1210"]
+            ),
+        ]
+        // The Worker projects second-leg stops backwards from the destination.
+        let second = [
+            ConnectionTrain(
+                trainNo: long ? "13056789" : "130", trainType: "自強", direction: 1, anchor: "11:45",
+                calls: [missing ? ConnectionCall("1020", "10:02") : ConnectionCall("1020", "10:02", 480, 157.4)],
+                delay: missing ? nil : 0, terminusId: missing ? nil : "4400",
+                stopIds: missing ? nil : ["3230", "3160", "1250", "1210", "1100", "1080", "1020"]
+            ),
+            ConnectionTrain(
+                trainNo: "137", trainType: "自強", direction: 1, anchor: "11:56",
+                calls: [ConnectionCall("1210", "11:03", 278, 86.5)], delay: 0,
+                terminusId: "5000", stopIds: ["3230", "3160", "1250", "1210"]
+            ),
+        ]
+        let usable = !empty && !cancelled
+        return ScheduleResponse(
+            date: Formatters.scheduleDate.string(from: date), origin: origin, destination: destination,
+            trains: empty ? [] : directTrains, meta: nil,
+            connections: includeTransfers ? TrainConnections(first: usable ? first : [], second: usable ? second : []) : nil,
+            journeyFares: missing || empty ? nil : JourneyFares(km: 164.6, local: 322, express: 440)
+        )
+    }
+
     static func schedule(origin: Station, destination: Station, date: Date) -> ScheduleResponse {
         ScheduleResponse(
             date: Formatters.scheduleDate.string(from: date),
             origin: origin,
             destination: destination,
-            trains: mockTrains(origin: origin, destination: destination),
+            trains: mockTrains(origin: origin, destination: destination).map { value in
+                var train = value
+                train.terminusId = destination.id
+                return train
+            },
             meta: ScheduleMeta(
                 scheduleCacheStatus: .hit,
                 scheduleSnapshotFetchedAt: "2026-11-15T01:40:00.000Z",

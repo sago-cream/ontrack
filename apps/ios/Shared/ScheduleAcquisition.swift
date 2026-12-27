@@ -45,13 +45,14 @@ struct ScheduleAcquisition {
     private let fetch: Fetch
     private let sleep: Sleep
 
-    init() {
+    init(includeTransfers: Bool = false) {
         fetch = { origin, destination, date, refreshLive in
             try await APIClient.shared.schedule(
                 origin: origin,
                 destination: destination,
                 date: date,
-                refreshLive: refreshLive
+                refreshLive: refreshLive,
+                includeTransfers: includeTransfers
             )
         }
         sleep = { nanoseconds in
