@@ -1,5 +1,9 @@
 Changes since 0.5.3 (d28d8ef3628626ef237a9866ffdc50d07189a5d5)
 
+- fix(sharing): respect saved message formats for transfer journeys
+- fix(settings): group sharing, transfer time and fare card preferences
+- fix(settings): explain how transfer fares depend on the fare card toggle
+- fix(ui): align transfer settings and remove the journey subtitle
 - fix(ios): explain supporter benefits before purchase
 - fix(ios): label the minimum transfer time in settings
 - fix(ui): increase train and delay contrast across all five themes
