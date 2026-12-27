@@ -18,8 +18,7 @@
 }
 .timeline-event,
 .timeline-wait,
-.timeline-service,
-.timeline-trip footer {
+.timeline-service {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -27,7 +26,6 @@
     flex-wrap: wrap;
 }
 .timeline-service,
-.timeline-trip footer,
 .timeline-trip details {
     color: var(--color-text-dim);
     font-size: var(--text-xs);
@@ -58,14 +56,18 @@
     margin: 0 0 6px;
     line-height: 1.65;
 }
-.timeline-trip footer {
-    border-top: 1px solid var(--color-border-strong);
-    padding-top: 8px;
-    margin-top: 5px;
+.timeline-station {
+    flex: 1;
+    min-width: 4ch;
+    overflow-wrap: anywhere;
 }
-.timeline-trip footer b {
-    color: var(--color-text);
-    font-size: var(--text-sm);
+.timeline-fare {
+    margin-left: auto;
+    text-align: right;
+    font-size: var(--text-xs);
+    color: var(--color-text-dim);
+    max-width: 52%;
+    overflow-wrap: anywhere;
 }
 /* Stretch the native toggle across the card, keeping stop disclosures independent. */
 .timeline-wait::after {

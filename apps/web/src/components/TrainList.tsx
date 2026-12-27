@@ -666,16 +666,29 @@ export function TrainList({
                                     ? 'Unavailable'
                                     : '票價未提供'
                                 : null);
+                        const expanded = Boolean(
+                            change &&
+                            isSelected &&
+                            collapsedTrain !== train.trainNo
+                        );
+                        const totalPrefix = expanded
+                            ? en
+                                ? 'Total '
+                                : '共 '
+                            : '';
                         const fare =
                             change &&
                             !electronicTicketOnly &&
                             !train.through ? (
                                 <TransferFare
+                                    totalPrefix={totalPrefix}
                                     change={change}
                                     origin={originId}
                                     destination={destId}
                                     date={date}
                                 />
+                            ) : trainData.price != null && price ? (
+                                totalPrefix + price
                             ) : (
                                 price
                             );
@@ -714,11 +727,7 @@ export function TrainList({
                             .filter(Boolean)
                             .join(language === 'en' ? ', ' : '，');
 
-                        if (
-                            change &&
-                            isSelected &&
-                            collapsedTrain !== train.trainNo
-                        )
+                        if (change && expanded)
                             return (
                                 <TransferTimeline
                                     key={train.trainNo}
@@ -755,7 +764,6 @@ export function TrainList({
                                             language={language}
                                         />,
                                     ]}
-                                    duration={formatDuration(tripMin)}
                                     fare={fare}
                                 />
                             );

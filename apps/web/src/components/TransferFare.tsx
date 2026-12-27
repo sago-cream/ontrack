@@ -26,11 +26,13 @@ async function legFare(
 // The network timetable contains stop times only. Request fares solely for
 // displayed legs, reusing station-pair results when they already have prices.
 export function TransferFare({
+    totalPrefix,
     change,
     origin,
     destination,
     date,
 }: {
+    totalPrefix: string;
     change: Change;
     origin: string;
     destination: string;
@@ -73,7 +75,8 @@ export function TransferFare({
     if (value === null) return <>{en ? 'No fare data' : '票價未提供'}</>;
     return (
         <span>
-            {mixed == null && (en ? '2 tickets · ' : '分段購票 ')}NT$
+            {mixed == null && (en ? '2 tickets · ' : '分段購票 ')}
+            {totalPrefix}NT$
             {value.toLocaleString('en-US')}
         </span>
     );

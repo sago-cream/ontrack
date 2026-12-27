@@ -18,7 +18,6 @@ export function TransferTimeline({
     times,
     stations,
     identifiers,
-    duration,
     fare,
     stationName,
     toggleRef,
@@ -31,7 +30,6 @@ export function TransferTimeline({
     times: [string, string, string, string];
     stations: [string, string, string];
     identifiers: [ReactNode, ReactNode];
-    duration: string;
     fare: ReactNode;
     stationName: (id: string) => string;
 }) {
@@ -65,7 +63,8 @@ export function TransferTimeline({
                         strokeWidth={3}
                     />
                     <b>{start}</b>
-                    <span>{stations[i]}</span>
+                    <span className='timeline-station'>{stations[i]}</span>
+                    {i === 0 && <span className='timeline-fare'>{fare}</span>}
                 </div>
                 <div className='timeline-ride-info'>
                     <div className='timeline-service'>
@@ -146,10 +145,6 @@ export function TransferTimeline({
                 {en ? ' min' : ' 分'}
             </button>
             {leg(1)}
-            <footer>
-                <span>{duration}</span>
-                <b>{fare}</b>
-            </footer>
         </article>
     );
 }
