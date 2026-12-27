@@ -9,7 +9,10 @@ import {
     reserveLiveRefreshCall,
     upsertSnapshot,
 } from './d1';
-import { MANUAL_LIVE_REFRESH_CLIENT_DAILY_LIMIT } from './policy';
+import {
+    isValidStationId,
+    MANUAL_LIVE_REFRESH_CLIENT_DAILY_LIMIT,
+} from './policy';
 import { fetchTDX, fetchTDXWithCache, TDXServiceError } from './tdx';
 import {
     getLookbackIso,
@@ -124,6 +127,14 @@ export function routeFareKey(origin: string, dest: string) {
     return `route-fare:${origin}:${dest}`;
 }
 
+function hasStationIdentity(id: unknown, name: unknown) {
+    return (
+        isValidStationId(id) &&
+        typeof name === 'string' &&
+        name.trim().length > 0
+    );
+}
+
 function toStations(data: TDXStation[]): Station[] {
     return data.map((station) => ({
         id: station.StationID,
@@ -149,11 +160,17 @@ export async function refreshStations(env: Env) {
     );
 
     const catalog = Array.isArray(data) ? data : data?.Stations;
-    if (!Array.isArray(catalog) || catalog.length === 0) {
+    if (
+        !Array.isArray(catalog) ||
+        catalog.length === 0 ||
+        !catalog.every((station) =>
+            hasStationIdentity(station?.StationID, station?.StationName?.Zh_tw)
+        )
+    ) {
         throw new TDXServiceError(
             'invalid-response',
             null,
-            'TDX returned no stations'
+            'TDX returned an invalid station catalog'
         );
     }
 
@@ -470,7 +487,13 @@ export async function refreshLiveBoardForCron(env: Env, date = new Date()) {
 
 export async function ensureStations(env: Env) {
     const snapshot = await getSnapshot<Station[]>(env, STATIONS_KEY);
-    return snapshot?.data?.length ? snapshot.data : refreshStations(env);
+    const stations = snapshot?.data;
+    const usable = Array.isArray(stations)
+        ? stations.filter((station) =>
+              hasStationIdentity(station?.id, station?.name)
+          )
+        : [];
+    return usable.length ? usable : refreshStations(env);
 }
 
 export async function getLiveBoardSnapshot(env: Env) {
