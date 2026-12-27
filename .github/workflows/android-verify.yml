@@ -82,6 +82,10 @@ jobs:
                   packages: platform-tools
             - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
             - run: bun install --frozen-lockfile
+            - name: Build showcase and test APKs before starting the emulator
+              run: |
+                  ANDROID_SHOWCASE_MODE=1 scripts/android-sync.sh
+                  apps/android/gradlew -p apps/android --max-workers=1 :app:assembleDebug :app:assembleDebugAndroidTest
             - name: Enable emulator acceleration
               run: |
                   echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -107,11 +111,11 @@ jobs:
                   target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
                   profile: pixel_2
                   disable-animations: true
-                  # Use an explicit GLES SwiftShader backend for screenshot capture on both API levels.
-                  emulator-options: -no-window -gpu ${{ matrix.api == 24 && 'swiftshader' || 'swiftshader_indirect' }} -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
+                  ram-size: ${{ matrix.api == 36 && '4096M' || '' }}
+                  emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
                   script: |
                       if [ '${{ matrix.api }}' = 24 ]; then timeout 5m bash scripts/android-prepare-ci-webview.sh; fi
-                      timeout 15m bun run android:test:device
+                      timeout 15m scripts/android-test-device.sh --prepared
             - name: Classify device-test infrastructure failure
               id: retry
               if: steps.device-tests.outcome == 'failure'
@@ -127,11 +131,11 @@ jobs:
                   target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
                   profile: pixel_2
                   disable-animations: true
-                  # Use an explicit GLES SwiftShader backend for screenshot capture on both API levels.
-                  emulator-options: -no-window -gpu ${{ matrix.api == 24 && 'swiftshader' || 'swiftshader_indirect' }} -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
+                  ram-size: ${{ matrix.api == 36 && '4096M' || '' }}
+                  emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
                   script: |
                       if [ '${{ matrix.api }}' = 24 ]; then timeout 5m bash scripts/android-prepare-ci-webview.sh; fi
-                      timeout 15m bun run android:test:device
+                      timeout 15m scripts/android-test-device.sh --prepared
             - name: Report host diagnostics on emulator failure
               if: ${{ !cancelled() && steps.device-tests.outcome == 'failure' }}
               run: |

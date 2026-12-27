@@ -3,10 +3,14 @@ import { expect, spyOn, test } from 'bun:test';
 import worker from '../src/index';
 import {
     ensureRouteTimetable,
+    ensureStations,
     ensureTimetable,
     getCachedRouteTimetable,
     getRouteFares,
+    getTaipeiDate,
+    refreshDailySnapshots,
     refreshLiveBoard,
+    refreshStations,
     refreshTimetable,
     routeFareKey,
     routeTimetableKey,
@@ -15,6 +19,9 @@ import {
 import { getNextTaipeiDate } from '../src/time';
 import type { Env, TDXFullTimetable } from '../src/types';
 
+const stations = [
+    { StationID: '1210', StationName: { Zh_tw: '新竹', En: 'Hsinchu' } },
+];
 const date = '2026-11-24';
 const dailyKey = timetableKey(date);
 const routeKey = routeTimetableKey(date, '1210', '1000');
@@ -36,15 +43,19 @@ function row(key: string, data: unknown, fetchedAt: string) {
     return {
         key,
         data: JSON.stringify(data),
-        last_modified: null,
+        last_modified: null as string | null,
         fetched_at: fetchedAt,
         storage_kind: 'inline',
         chunk_count: 0,
     };
 }
 
-function database(initialRows: ReturnType<typeof row>[]) {
+function database(
+    initialRows: ReturnType<typeof row>[],
+    beforePrewarm?: () => Promise<void>
+) {
     const rows = new Map(initialRows.map((value) => [value.key, value]));
+    const reads: string[] = [];
     let writes = 0;
     const db = {
         prepare(query: string) {
@@ -53,7 +64,20 @@ function database(initialRows: ReturnType<typeof row>[]) {
                     return {
                         query,
                         args,
+                        async all() {
+                            if (!query.includes('from route_interest')) {
+                                throw new Error(query);
+                            }
+                            await beforePrewarm?.();
+                            return {
+                                results: [
+                                    { origin: '1210', dest: '1000' },
+                                    { origin: '1000', dest: '1210' },
+                                ],
+                            };
+                        },
                         async first() {
+                            reads.push(String(args[0]));
                             return rows.get(String(args[0])) ?? null;
                         },
                     };
@@ -67,12 +91,94 @@ function database(initialRows: ReturnType<typeof row>[]) {
                     rows.set(String(args[0]), {
                         ...row(String(args[0]), [], String(args[3])),
                         data: String(args[1]),
+                        last_modified: args[2] as string | null,
                     });
                 }
             }
         },
     } as unknown as D1Database;
-    return { env: { DB: db } as Env, rows, writes: () => writes };
+    return { env: { DB: db } as Env, rows, reads, writes: () => writes };
+}
+
+test('an empty or unusable station response cannot overwrite the catalog', async () => {
+    const existing = row(
+        'stations',
+        [{ id: '1000', name: '臺北', nameEn: 'Taipei' }],
+        '2026-11-23T19:50:00Z'
+    );
+    const db = database([existing]);
+    const fetch = spyOn(globalThis, 'fetch');
+    try {
+        for (const payload of [
+            {},
+            [],
+            { Stations: [] },
+            [{ StationID: '', StationName: { Zh_tw: '臺北' } }],
+            [null],
+            { Stations: [{ StationID: '1000', StationName: { Zh_tw: '  ' } }] },
+        ]) {
+            fetch.mockResolvedValueOnce(Response.json(payload));
+            await expect(refreshStations(db.env)).rejects.toMatchObject({
+                kind: 'invalid-response',
+            });
+        }
+        expect(db.writes()).toBe(0);
+        expect(db.rows.get('stations')).toEqual(existing);
+        fetch.mockRejectedValue(new Error('offline'));
+        expect(await ensureStations(db.env)).toEqual(JSON.parse(existing.data));
+        const mixed = database([
+            row(
+                'stations',
+                [null, ...JSON.parse(existing.data)],
+                existing.fetched_at
+            ),
+        ]);
+        expect(await ensureStations(mixed.env)).toEqual(
+            JSON.parse(existing.data)
+        );
+        expect(mixed.writes()).toBe(0);
+        const legacy = database([
+            row(
+                'stations',
+                [
+                    {
+                        id: '1000',
+                        name: '臺北',
+                        nameEn: 42,
+                        lat: 'bad',
+                        lon: 121.5,
+                    },
+                ],
+                existing.fetched_at
+            ),
+        ]);
+        expect(
+            JSON.parse(JSON.stringify(await ensureStations(legacy.env)))
+        ).toEqual([{ id: '1000', name: '臺北', nameEn: '臺北', lon: 121.5 }]);
+    } finally {
+        fetch.mockRestore();
+    }
+});
+
+for (const cached of [[], [{ id: '', name: '臺北' }], [null]]) {
+    test(`repairs an unusable station cache and reuses the result: ${JSON.stringify(cached)}`, async () => {
+        const db = database([row('stations', cached, '2026-11-23T19:50:00Z')]);
+        const station = { StationID: '1000', StationName: { Zh_tw: '臺北' } };
+        const fetch = spyOn(globalThis, 'fetch').mockResolvedValue(
+            Response.json({ Stations: [station] })
+        );
+        try {
+            const stations = await ensureStations(db.env);
+            expect(stations).toMatchObject([
+                { id: '1000', name: '臺北', nameEn: '臺北' },
+            ]);
+            expect(await ensureStations(db.env)).toEqual(stations);
+            expect(fetch).toHaveBeenCalledTimes(1);
+            expect(db.writes()).toBe(1);
+        } finally {
+            fetch.mockRestore();
+        }
+    });
 }
 
 for (const payload of [{ TrainTimetables: [] }, {}, { TrainTimetables: {} }]) {
@@ -286,4 +392,143 @@ test('a transfer outage still serves cached direct trains and does not cache the
         upstream.mockRestore();
         log.mockRestore();
     }
+});
+test('prewarms multiple routes with one persisted timetable read per date', async () => {
+    const db = database([]);
+    const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+        if (String(url).includes('/Station?')) return Response.json(stations);
+        const TrainNo = String(url).includes('/Today?') ? '1' : '2';
+        return Response.json({
+            TrainTimetables: [
+                { ...train, TrainInfo: { ...train.TrainInfo, TrainNo } },
+            ],
+        });
+    });
+    // Make a second timestamp allocation observable even within one millisecond.
+    const iso = Date.prototype.toISOString;
+    let tick = Date.now();
+    const clock = spyOn(Date.prototype, 'toISOString').mockImplementation(() =>
+        iso.call(new Date(tick++))
+    );
+    try {
+        await refreshDailySnapshots(db.env);
+        const daily = [...db.rows.values()].filter(({ key }) =>
+            key.startsWith('daily-timetable:')
+        );
+        expect(daily).toHaveLength(2);
+        expect(
+            db.reads.filter((key) => key.startsWith('daily-timetable:')).sort()
+        ).toEqual(daily.map(({ key }) => key).sort());
+        for (const source of daily) {
+            const date = source.key.split(':')[1];
+            const route = db.rows.get(routeTimetableKey(date, '1210', '1000'))!;
+            expect(route.fetched_at).toBe(source.fetched_at);
+            expect(JSON.parse(route.data)).toEqual([
+                { ...JSON.parse(source.data)[0], SuspendedStationNames: [] },
+            ]);
+        }
+    } finally {
+        clock.mockRestore();
+        fetch.mockRestore();
+    }
+});
+
+for (const offset of [0, -100]) {
+    test(`prewarm and later requests track the last committed timetable (clock delta ${offset} ms)`, async () => {
+        let number = '1';
+        const fetch = spyOn(globalThis, 'fetch').mockImplementation(
+            async (url) =>
+                String(url).includes('/Station?')
+                    ? Response.json(stations)
+                    : Response.json({
+                          TrainTimetables: [
+                              {
+                                  ...train,
+                                  TrainInfo: {
+                                      ...train.TrainInfo,
+                                      TrainNo: number,
+                                  },
+                              },
+                          ],
+                      })
+        );
+        const iso = Date.prototype.toISOString;
+        let tick = Date.now();
+        const clock = spyOn(Date.prototype, 'toISOString').mockImplementation(
+            () => iso.call(new Date(tick))
+        );
+        const db = database([], async () => {
+            number = '2';
+            tick += offset;
+            await refreshTimetable(db.env, day);
+        });
+        const day = getTaipeiDate();
+        const key = routeTimetableKey(day, '1210', '1000');
+        try {
+            await refreshDailySnapshots(db.env);
+            expect(
+                JSON.parse(db.rows.get(key)!.data)[0].TrainInfo.TrainNo
+            ).toBe('2');
+            number = '3';
+            tick += offset;
+            await refreshTimetable(db.env, day);
+            fetch.mockRejectedValue(new Error('offline'));
+            const read = () =>
+                getCachedRouteTimetable(db.env, day, '1210', '1000');
+            expect((await read()).timetables[0].TrainInfo.TrainNo).toBe('3');
+            expect((await read()).cacheStatus).toBe('hit');
+            db.rows.delete(timetableKey(day));
+            expect((await read()).timetables[0].TrainInfo.TrainNo).toBe('3');
+        } finally {
+            clock.mockRestore();
+            fetch.mockRestore();
+        }
+    });
+}
+
+test('retries a chunked timetable replaced between header and chunk reads', async () => {
+    let first = true;
+    const db = {
+        prepare(query: string) {
+            return {
+                bind(...args: unknown[]) {
+                    return {
+                        async first() {
+                            if (args[0] === routeKey) return null;
+                            const source = row(
+                                dailyKey,
+                                [train],
+                                '2026-11-23T19:50:00.000Z'
+                            );
+                            if (!first)
+                                return { ...source, last_modified: 'new' };
+                            if (query.includes('storage_kind')) first = false;
+                            return {
+                                ...source,
+                                storage_kind: 'chunked',
+                                chunk_count: 2,
+                                last_modified: 'old',
+                            };
+                        },
+                        async all() {
+                            expect(query).toContain('tdx_snapshot_chunks');
+                            expect(args).toContain('old');
+                            return { results: [] };
+                        },
+                    };
+                },
+            };
+        },
+        async batch() {},
+    };
+    expect(
+        (
+            await getCachedRouteTimetable(
+                { DB: db } as unknown as Env,
+                date,
+                '1210',
+                '1000'
+            )
+        ).timetables[0].TrainInfo.TrainNo
+    ).toBe('1234');
 });

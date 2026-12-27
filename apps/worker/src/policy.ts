@@ -111,3 +111,9 @@ export async function getManualLiveRefreshClientBucket(request: Request) {
 
     return `manual-client:${toHex(digest).slice(0, 32)}`;
 }
+
+export function isValidStationId(id: unknown): id is string {
+    return (
+        typeof id === 'string' && /^[A-Z0-9-]+$/i.test(id) && id.length <= 10
+    );
+}

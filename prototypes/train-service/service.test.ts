@@ -65,6 +65,17 @@ describe('journey service eligibility', () => {
             recommend: true,
         });
     });
+    test('mixed and fully cancelled fixtures preserve eligibility in train order', () => {
+        const recommendations = (scenario: 'cancelled' | 'all') => {
+            const { trains, snapshot } = fixture(scenario);
+            return trains.map(
+                (train) =>
+                    assessService(train, '1000', '1210', snapshot).recommend
+            );
+        };
+        expect(recommendations('cancelled')).toEqual([false, true, true]);
+        expect(recommendations('all')).toEqual([false, false, false]);
+    });
     test('unknown future enum values are not normal', () => {
         const data = fixture('restored');
         data.trains[0].TrainInfo.SuspendedFlag = 99;
