@@ -78,16 +78,6 @@
     padding: 0 var(--space-3) var(--space-2);
     font-size: var(--text-xs);
 }
-.train-boarding-list:has(.transfer-filter input:checked):not(
-        :has(.transfer-mocks)
-    ) {
-    max-height: calc(100svh - 324px);
-    min-height: 148px;
-    justify-content: flex-start;
-}
-.train-boarding-list:has(.transfer-filter input:checked) > section {
-    flex-shrink: 0;
-}
 @media (max-width: 365px) {
     .transfer-filter,
     .transfer-filter label {
@@ -111,41 +101,35 @@
     word-break: keep-all;
 }
 
-.transfer-mocks select {
-    color: inherit;
-    background: transparent;
-    font: inherit;
-    border: 0;
-    max-width: 26%;
-}
-.train-boarding-list:has(.transfer-mocks) .train-list-container {
+.train-boarding-list:has(.transfer-filter input:checked) .train-list-container {
     overflow: visible;
 }
 
 /* Let the station picker scroll away with the results. Keep sharing reachable. */
-.app-container:has(.transfer-mocks) {
+.app-container:has(.transfer-filter input:checked) {
     padding-block: 0;
 }
-.app-main:has(.transfer-mocks) {
+.app-main:has(.transfer-filter input:checked) {
     height: 100dvh;
     overflow-y: auto;
     scrollbar-width: none;
     padding: var(--space-4) 2px 0;
     margin-inline: -2px;
 }
-.app-main:has(.transfer-mocks) > * {
+.app-main:has(.transfer-filter input:checked) > * {
     flex-shrink: 0;
 }
-.train-boarding-panel:has(.transfer-mocks) {
+.train-boarding-panel:has(.transfer-filter input:checked) {
     display: contents;
 }
-.train-boarding-panel:has(.transfer-mocks) .train-boarding-list {
+.train-boarding-panel:has(.transfer-filter input:checked) .train-boarding-list {
     overflow: visible;
     max-height: none;
     flex: 1 0 auto;
     justify-content: flex-start;
 }
-.train-boarding-panel:has(.transfer-mocks) .train-boarding-section {
+.train-boarding-panel:has(.transfer-filter input:checked)
+    .train-boarding-section {
     order: 1;
     position: sticky;
     bottom: 0;
@@ -154,7 +138,8 @@
     padding: 8px 0 calc(16px + env(safe-area-inset-bottom));
 }
 @media (max-height: 700px) {
-    .train-boarding-panel:has(.transfer-mocks) .train-boarding-heading {
+    .train-boarding-panel:has(.transfer-filter input:checked)
+        .train-boarding-heading {
         display: none;
     }
 }

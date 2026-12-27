@@ -1,10 +1,14 @@
 # TRA transfer detail data plan
 
-The three showcase layouts use fictional platform assignments and calling patterns. This proposal adds no upstream traffic.
+The transfer timeline uses the existing daily timetable. Only the red showcase uses sample trains. Platform numbers are omitted in both views.
+
+## Platform availability
+
+The [TDX rail OpenAPI definition](https://tdx.transportdata.tw/webapi/File/Swagger/basic/5fa88b0c-120b-43f1-b188-c379ddb2593d) lists Platform on TRA StationLiveBoard. The value 00 means unassigned. Neither the daily nor the common stop-time schema includes a scheduled platform. StationTransfer.BusTransfer.Platform refers to a bus bay. An anonymous Taipei station query required an API key, so actual coverage remains unverified. Verify how often assignments are present and correct before enabling any polling.
 
 ## Reuse the existing Worker cache
 
-- Read the train terminus from TrainInfo.EndingStationName. Derive each leg's stops from the ordered StopTimes between boarding and alighting, excluding both endpoints. Preserve them before the route and connection projections discard stops. Return full details on selection from the D1 national timetable keyed by service date and train number. Reuse the timetable for backup trains, applying the same filters and minimum connection time. Compute countdowns on device.
+- The Worker sends the terminus ID and ordered station IDs once per connection train, before pruning candidate interchanges. The app slices the stops at the selected interchange and reverses the destination-side slice into travel order. Missing stop lists from older Workers omit the disclosure.
 - Keep the existing seven-day station-pair fare cache. Watch distinct ODFare misses from transfer legs separately. These are outside the platform estimate below.
 - Use TrainLiveBoard for delays. Preserve unknown delay as unknown instead of treating missing data as zero. Only show on-time status with fresh observations. The existing background delay snapshot can be 10–60 minutes old.
 - If needed, refresh LineTransfer and StationExit weekly in shared storage. Match line pairs explicitly. An exit coordinate does not establish an indoor walking route.

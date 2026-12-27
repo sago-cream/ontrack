@@ -193,6 +193,22 @@ export function storyTransferLeg(
     };
 }
 
+export const transferStations: Station[] = [
+    ...nativeStoryStations,
+    ...[
+        ['1010', '萬華', 'Wanhua'],
+        ['1040', '樹林', 'Shulin'],
+        ['1080', '桃園', 'Taoyuan'],
+        ['1100', '中壢', 'Zhongli'],
+        ['1120', '楊梅', 'Yangmei'],
+        ['1190', '竹北', 'Zhubei'],
+        ['1250', '竹南', 'Zhunan'],
+        ['3160', '苗栗', 'Miaoli'],
+        ['3230', '豐原', 'Fengyuan'],
+        ['4400', '高雄', 'Kaohsiung'],
+        ['5000', '屏東', 'Pingtung'],
+    ].map(([id, name, nameEn]) => ({ id, name, nameEn })),
+];
 export const transferScenarios = ['fast', 'delay', 'direct'] as const;
 export type TransferScenario = (typeof transferScenarios)[number];
 
@@ -223,6 +239,8 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
             first: [
                 {
                     trainNo: '1100',
+                    terminusId: '1210',
+                    stopIds: ['1010', '1020'],
                     trainType: '區間',
                     direction: 1,
                     anchor: '09:45',
@@ -231,6 +249,17 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                 },
                 {
                     trainNo: '1135',
+                    terminusId: '3160',
+                    stopIds: [
+                        '1010',
+                        '1020',
+                        '1040',
+                        '1080',
+                        '1100',
+                        '1120',
+                        '1190',
+                        '1210',
+                    ],
                     trainType: '區間快',
                     direction: 1,
                     anchor: '09:50',
@@ -241,6 +270,16 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
             second: [
                 {
                     trainNo: '130',
+                    terminusId: '4400',
+                    stopIds: [
+                        '3230',
+                        '3160',
+                        '1250',
+                        '1210',
+                        '1100',
+                        '1080',
+                        '1020',
+                    ],
                     trainType: '自強',
                     direction: 1,
                     anchor: '11:45',
@@ -249,6 +288,8 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                 },
                 {
                     trainNo: '137',
+                    terminusId: '5000',
+                    stopIds: ['3230', '3160', '1250', '1210'],
                     trainType: '自強',
                     direction: 1,
                     anchor: '11:56',

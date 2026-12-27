@@ -4,12 +4,6 @@ import { useI18n } from '../i18n/useI18n';
 
 import './TransferFilter.css';
 
-export function mockLayout() {
-    if (!transferScenario()) return;
-    const layout = new URLSearchParams(window.location.search).get('layout');
-    return layout === 'bridge' || layout === 'steps' ? layout : 'rail';
-}
-
 export interface TransferFilterProps {
     transferMinutes: number;
     onIncludeTransfers: (enabled: boolean) => void;
@@ -29,38 +23,19 @@ export function TransferFilter({
                     aria-label={en ? 'Mock scenarios' : '模擬情境'}
                 >
                     <small>MOCK</small>
-                    {(['bridge', 'rail', 'steps'] as const).map((key, i) => (
+                    {transferScenarios.map((key, i) => (
                         <a
                             key={key}
-                            href={`?showcase=1&transfer=${mock}&layout=${key}`}
-                            aria-current={
-                                mockLayout() === key ? 'page' : undefined
-                            }
+                            href={`?showcase=1&transfer=${key}`}
+                            aria-current={mock === key ? 'page' : undefined}
                         >
                             {
                                 (en
-                                    ? ['Bridge', 'Timeline', 'Steps']
-                                    : ['轉乘卡', '時間軸', '分段'])[i]
+                                    ? ['Transfer', 'Delay +4', 'Direct']
+                                    : ['轉乘較快', '誤點 4 分', '直達較快'])[i]
                             }
                         </a>
                     ))}
-                    <select
-                        aria-label={en ? 'Scenario' : '模擬情境'}
-                        value={mock}
-                        onChange={(e) =>
-                            (window.location.search = `?showcase=1&transfer=${e.target.value}&layout=${mockLayout()}`)
-                        }
-                    >
-                        {transferScenarios.map((key, i) => (
-                            <option value={key} key={key}>
-                                {
-                                    (en
-                                        ? ['Fast', '+4 min', 'Direct']
-                                        : ['轉乘快', '誤點4分', '直達快'])[i]
-                                }
-                            </option>
-                        ))}
-                    </select>
                 </nav>
             )}
             <div className='transfer-filter'>

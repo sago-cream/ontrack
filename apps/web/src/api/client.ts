@@ -5,6 +5,7 @@ import {
     storyStations,
     transferMock,
     transferScenarios,
+    transferStations,
     withServiceScenario,
 } from '../fixtures/storyFixtures';
 import type { TranslationKey } from '../i18n/translations';
@@ -212,9 +213,8 @@ function getStatusErrorMessage(statusCode: number | null, t: Translate) {
 export const api = {
     getStations: async (): Promise<Station[]> => {
         if (isShowcaseMode()) {
-            return transferScenario() || usesNativeUI()
-                ? nativeStoryStations
-                : storyStations;
+            if (transferScenario()) return transferStations;
+            return usesNativeUI() ? nativeStoryStations : storyStations;
         }
 
         const now = Date.now();
