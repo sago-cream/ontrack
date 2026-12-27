@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 
 import worker, { shouldRefreshLiveBoardForCron } from '../src/index';
 import { TDXServiceError } from '../src/tdx';
@@ -417,7 +417,7 @@ test('live refresh follows Taipei weekday and weekend windows', () => {
     expect(due('2026-07-04T17:30')).toBeTrue();
 });
 
-test('scheduled refresh uses the Taipei date and hour for demand and budget even when delivered later', async () => {
+test('scheduled refresh uses the scheduled Taipei hour for demand and the actual call day for budget', async () => {
     const hours: number[] = [];
     const budgets: unknown[][] = [];
     const env = {
@@ -453,6 +453,13 @@ test('scheduled refresh uses the Taipei date and hour for demand and budget even
             '2026-07-06T07:10',
             '2026-07-06T14:10',
         ]) {
+            setSystemTime(
+                new Date(
+                    at === '2026-07-05T23:00'
+                        ? '2026-07-06T00:01+08:00'
+                        : at + '+08:00'
+                )
+            );
             const { ctx, waitUntilCalls } = createContext();
             await worker.scheduled(
                 {
@@ -466,12 +473,13 @@ test('scheduled refresh uses the Taipei date and hour for demand and budget even
         }
         expect(hours).toEqual([23, 0, 7]);
         expect(budgets.map((args) => args[0])).toEqual([
-            'live-board:background:2026-07-05',
+            'live-board:background:2026-07-06',
             'live-board:background:2026-07-06',
             'live-board:background:2026-07-06',
         ]);
         expect(fetch).not.toHaveBeenCalled();
     } finally {
+        setSystemTime();
         fetch.mockRestore();
     }
 });
