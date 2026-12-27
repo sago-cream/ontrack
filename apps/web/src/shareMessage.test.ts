@@ -24,8 +24,27 @@ describe('share message templates', () => {
         const values = getSampleShareMessageTemplateValues('en');
 
         expect(
-            renderShareMessageTemplate('Meet me at {{platform}}', values)
-        ).toBe('Meet me at {{platform}}');
+            renderShareMessageTemplate(
+                '{{destination}} {{platform}} {{constructor}} {{toString}}',
+                values
+            )
+        ).toBe('Taipei {{platform}} {{constructor}} {{toString}}');
+    });
+
+    test('renders adjacent fields once and keeps prototype names literal', () => {
+        const values = {
+            ...getSampleShareMessageTemplateValues('zh-TW'),
+            destination: '{{origin}}',
+            platform: 'not an editor token',
+        };
+        expect(
+            renderShareMessageTemplate(
+                '  到{{destination}}{{arrivalTime}} {{__proto__}}{{hasOwnProperty}} {{platform}}  ',
+                values
+            )
+        ).toBe(
+            '到{{origin}}09:41 {{__proto__}}{{hasOwnProperty}} {{platform}}'
+        );
     });
 
     test('migrates both legacy format settings', () => {
