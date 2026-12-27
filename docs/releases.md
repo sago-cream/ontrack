@@ -32,6 +32,7 @@ Publication uses `release/notes` from its main revision, checks that its candida
 exactly matches the sealed artifacts, and retains their original source SHA and inventories.
 The GitHub Release records both the binary source and metadata revision. Description,
 screenshots and other listing fields remain unchanged.
+Use the separate [App Store listing workflow](../store/apple/README.md) before publication to verify the Supporter Pack and prepare reviewed descriptions and screenshots in the Apple draft.
 
 `release/vX.Y.Z` and a GitHub Release record the source SHA and localized notes after all
 deliveries succeed. This records delivery/submission, not confirmation that store review
