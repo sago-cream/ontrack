@@ -563,7 +563,7 @@ struct ContentView: View {
     private var journeyList: some View {
         VStack(alignment: .leading, spacing: OnTrackTheme.space2) {
             HStack {
-                Text(includeTransfers ? (isZh ? "選擇行程" : "Routes") : AppText.selectTrain)
+                panelSectionHeader(includeTransfers ? (isZh ? "選擇行程" : "Routes") : AppText.selectTrain)
                 Spacer()
                 let label = isZh ? "包含轉乘" : "Include transfers"
                 Button { includeTransfers.toggle() } label: {
@@ -571,7 +571,7 @@ struct ContentView: View {
                         Text(label)
                         Toggle(label, isOn: .constant(includeTransfers))
                             .labelsHidden()
-                            .tint(OnTrackTheme.primary)
+                            .tint(OnTrackTheme.switchTint)
                             .allowsHitTesting(false)
                     }
                     .contentShape(Rectangle())
@@ -581,7 +581,7 @@ struct ContentView: View {
             }
             .font(OnTrackFont.metadata)
             .foregroundStyle(OnTrackTheme.dimText)
-            if includeTransfers || electronicTicketOnly {
+            if includeTransfers {
                 Text(filterDescription)
                     .font(OnTrackFont.caption)
                     .foregroundStyle(OnTrackTheme.dimText)
@@ -597,16 +597,14 @@ struct ContentView: View {
     }
 
     private var filterDescription: String {
-        let ticket = electronicTicketOnly ? (isZh ? "電子票證普通卡" : "Adult fare card") : (isZh ? "成人票" : "Adult ticket")
-        guard includeTransfers else { return ticket }
         if schedule != nil && (schedule?.connections == nil || schedule?.connections?.failed == true) {
-            return ticket + (isZh ? " · 暫無轉乘資料" : " · Transfer data unavailable")
+            return isZh ? "暫無轉乘資料" : "Transfer data unavailable"
         }
         if schedule?.connections?.limited == true {
-            return ticket + (isZh ? " · 僅查詢部分轉乘站" : " · Limited transfer stations")
+            return isZh ? "僅查詢部分轉乘站" : "Limited transfer stations"
         }
         let latest = timeSelection.mode == .arrival || timeSelection.mode == .lastTrain
-        return ticket + " · " + (latest ? (isZh ? "最晚出發優先" : "Latest departure") : (isZh ? "最早抵達優先" : "Earliest arrival"))
+        return latest ? (isZh ? "最晚出發優先" : "Latest departure") : (isZh ? "最早抵達優先" : "Earliest arrival")
     }
 
     private func loadSchedule(refreshLive: Bool = false) async {
@@ -2284,6 +2282,12 @@ private enum TrainPanelLayout {
     static let headerGap = OnTrackTheme.space2
 }
 
+private func panelSectionHeader(_ title: String) -> some View {
+    Text(title)
+        .font(OnTrackFont.control)
+        .foregroundStyle(OnTrackTheme.dimText)
+}
+
 private struct TrainBoardingPanel: View {
     let message: String?
     let selectedTrain: TrainInfo?
@@ -2350,13 +2354,6 @@ private struct TrainBoardingPanel: View {
         }
         return Text(summaryLabel)
     }
-
-    private func panelSectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(OnTrackFont.control)
-            .foregroundStyle(OnTrackTheme.dimText)
-    }
-
 }
 
 private struct SettingsSheet: View {
@@ -2460,12 +2457,24 @@ private struct SettingsSheet: View {
                                     title: AppText.electronicTicketOnly,
                                     isOn: $electronicTicketOnly
                                 )
-                                Picker(AppLanguageSetting.current.isZh ? "最短轉乘時間" : "Minimum transfer time", selection: $minimumWait) {
-                                    ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
-                                        Text("\(minutes)" + (AppLanguageSetting.current.isZh ? " 分鐘" : " min")).tag(minutes)
+                                let waitTitle = AppLanguageSetting.current.isZh ? "最短轉乘時間" : "Minimum transfer time"
+                                HStack {
+                                    Text(waitTitle)
+                                        .font(OnTrackFont.control)
+                                        .foregroundStyle(OnTrackTheme.text)
+                                        .accessibilityHidden(true)
+                                    Spacer()
+                                    Picker(waitTitle, selection: $minimumWait) {
+                                        ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
+                                            Text("\(minutes)" + (AppLanguageSetting.current.isZh ? " 分鐘" : " min")).tag(minutes)
+                                        }
                                     }
+                                    .pickerStyle(.menu)
+                                    .labelsHidden()
+                                    .fixedSize()
                                 }
-                                .pickerStyle(.menu)
+                                .padding(.horizontal, OnTrackTheme.space4)
+                                .frame(minHeight: OnTrackTheme.controlHeight)
                             }
 
                             SettingsDivider()
@@ -3104,6 +3113,7 @@ private struct SettingsToggleRow: View {
 
     var body: some View {
         Toggle(title, isOn: $isOn)
+            .tint(OnTrackTheme.switchTint)
             .font(OnTrackFont.control)
             .foregroundStyle(OnTrackTheme.text)
             .padding(.horizontal, OnTrackTheme.space4)
@@ -3698,7 +3708,7 @@ private enum OnTrackTheme {
 
         return adaptiveColor(
             light: UIColor(red: 71 / 255, green: 85 / 255, blue: 105 / 255, alpha: 1),
-            dark: UIColor(red: 148 / 255, green: 163 / 255, blue: 184 / 255, alpha: 1)
+            dark: UIColor(red: 169 / 255, green: 185 / 255, blue: 207 / 255, alpha: 1)
         )
     }
 
@@ -3709,33 +3719,42 @@ private enum OnTrackTheme {
     private static func primary(for setting: AppAppearanceSetting) -> Color {
         switch setting {
         case .sage:
-            Color(red: 101 / 255, green: 145 / 255, blue: 87 / 255)
+            Color(red: 52 / 255, green: 102 / 255, blue: 45 / 255)
         case .amethyst:
-            Color(red: 173 / 255, green: 150 / 255, blue: 218 / 255)
+            Color(red: 197 / 255, green: 165 / 255, blue: 255 / 255)
         case .ember:
-            Color(red: 209 / 255, green: 105 / 255, blue: 35 / 255)
+            Color(red: 255 / 255, green: 164 / 255, blue: 92 / 255)
         case .system, .light, .dark:
-            Color(red: 53 / 255, green: 125 / 255, blue: 233 / 255)
+            adaptiveColor(
+                light: UIColor(red: 24 / 255, green: 88 / 255, blue: 184 / 255, alpha: 1),
+                dark: UIColor(red: 133 / 255, green: 186 / 255, blue: 255 / 255, alpha: 1)
+            )
         }
     }
 
     static var primaryMixed: Color {
         switch AppAppearanceSetting.current {
         case .sage:
-            Color(red: 92 / 255, green: 125 / 255, blue: 81 / 255)
+            Color(red: 72 / 255, green: 102 / 255, blue: 64 / 255)
         case .amethyst:
-            Color(red: 181 / 255, green: 164 / 255, blue: 216 / 255)
+            Color(red: 193 / 255, green: 177 / 255, blue: 224 / 255)
         case .ember:
-            Color(red: 207 / 255, green: 145 / 255, blue: 104 / 255)
-        case .light:
-            Color(red: 62 / 255, green: 105 / 255, blue: 169 / 255)
-        case .dark:
-            Color(red: 101 / 255, green: 144 / 255, blue: 209 / 255)
-        case .system:
+            Color(red: 233 / 255, green: 178 / 255, blue: 142 / 255)
+        case .system, .light, .dark:
             adaptiveColor(
-                light: UIColor(red: 62 / 255, green: 105 / 255, blue: 169 / 255, alpha: 1),
-                dark: UIColor(red: 101 / 255, green: 144 / 255, blue: 209 / 255, alpha: 1)
+                light: UIColor(red: 54 / 255, green: 95 / 255, blue: 152 / 255, alpha: 1),
+                dark: UIColor(red: 145 / 255, green: 174 / 255, blue: 214 / 255, alpha: 1)
             )
+        }
+    }
+
+    // The switch's white thumb needs a deeper fill than dark-mode text.
+    static var switchTint: Color {
+        switch AppAppearanceSetting.current {
+        case .sage: Color(red: 82 / 255, green: 128 / 255, blue: 71 / 255)
+        case .amethyst: Color(red: 136 / 255, green: 102 / 255, blue: 187 / 255)
+        case .ember: Color(red: 196 / 255, green: 96 / 255, blue: 27 / 255)
+        case .system, .light, .dark: Color(red: 53 / 255, green: 125 / 255, blue: 233 / 255)
         }
     }
 
@@ -3757,7 +3776,12 @@ private enum OnTrackTheme {
         )
     }
 
-    static let danger = Color(red: 239 / 255, green: 68 / 255, blue: 68 / 255)
+    static var danger: Color {
+        adaptiveColor(
+            light: UIColor(red: 181 / 255, green: 28 / 255, blue: 50 / 255, alpha: 1),
+            dark: UIColor(red: 255 / 255, green: 147 / 255, blue: 157 / 255, alpha: 1)
+        )
+    }
 
     static var surfaceShadow: Color {
         switch AppAppearanceSetting.current {

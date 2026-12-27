@@ -1,5 +1,9 @@
 Changes since 0.5.3 (d28d8ef3628626ef237a9866ffdc50d07189a5d5)
 
+- fix(ios): explain supporter benefits before purchase
+- fix(ios): label the minimum transfer time in settings
+- fix(ui): increase train and delay contrast across all five themes
+- fix(ui): restore journey heading typography and remove redundant fare labels
 - fix(ci): isolate Android 16 showcase tests from background network sync (#77)
 - fix(worker): schedule live refreshes using Taipei activity windows (#71)
 - fix(release): use the newly built artifact in combined release commands (#70)

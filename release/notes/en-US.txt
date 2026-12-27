@@ -1,3 +1,5 @@
 - Include faster one-transfer trips in your search and set a minimum connection time in Settings.
-- Tap a trip to see both trains, their directions, arrival and departure times at the transfer station, and available fares.
+- Tap a trip to see both trains, directions, transfer times, and fares.
 - Share both legs of a trip and see your selected connection in the widget.
+- The Supporter Pack is back. Leave a one-time tip in Settings to unlock alternate app icons and the Sage, Amethyst, and Ember themes.
+- Train labels and delays are easier to read across all five themes.

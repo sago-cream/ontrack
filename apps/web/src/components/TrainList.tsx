@@ -623,24 +623,15 @@ export function TrainList({
                     onIncludeTransfers={onIncludeTransfers}
                 />
             )}
-            {(electronicTicketOnly || include) && !loading && !error && (
+            {include && !loading && !error && (
                 <small className='transfer-note'>
-                    {electronicTicketOnly
+                    {timeMode === 'arrival' || timeMode === 'lastTrain'
                         ? language === 'en'
-                            ? 'Adult fare card'
-                            : '電子票證普通卡'
+                            ? 'Latest departure'
+                            : '最晚出發優先'
                         : language === 'en'
-                          ? 'Adult ticket'
-                          : '成人票'}
-                    {include && ' · '}
-                    {include &&
-                        (timeMode === 'arrival' || timeMode === 'lastTrain'
-                            ? language === 'en'
-                                ? 'Latest departure'
-                                : '最晚出發優先'
-                            : language === 'en'
-                              ? 'Earliest arrival'
-                              : '最早抵達優先')}
+                          ? 'Earliest arrival'
+                          : '最早抵達優先'}
                     {connections.failed
                         ? language === 'en'
                             ? ' · Partial results'

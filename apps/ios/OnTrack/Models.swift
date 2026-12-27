@@ -962,13 +962,13 @@ enum AppText {
     static var supportOnTrack: String { isZh ? "支持 OnTrack" : "Support OnTrack" }
     static var supportOnTrackFootnote: String {
         isZh
-            ? "幫助 OnTrack 持續開發並保持精準、快速。"
-            : "A one-time tip helps keep OnTrack development going."
+            ? "一次支持即可解鎖更多 App 圖示及鼠尾草、紫水晶、餘燼三款主題。"
+            : "A one-time tip unlocks alternate app icons and the Sage, Amethyst, and Ember themes."
     }
     static var supportThanks: String { isZh ? "謝謝你支持 OnTrack" : "Thanks for supporting OnTrack" }
     static var supportThanksBody: String {
         isZh
-            ? "你已解鎖 App 圖示，以及 Sage、Amethyst、Ember 主題。"
+            ? "你已解鎖更多 App 圖示及鼠尾草、紫水晶、餘燼三款主題。"
             : "You unlocked App Icon options plus the Sage, Amethyst, and Ember themes."
     }
     static var supported: String { isZh ? "已支持" : "Supported" }
