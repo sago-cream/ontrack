@@ -1,5 +1,6 @@
 import { connectionTrains } from './connections';
 import { recordRouteInterest } from './d1';
+import { journeyFares } from './fares';
 import {
     getManualLiveRefreshClientBucket,
     normalizeScheduleDate,
@@ -582,6 +583,7 @@ async function handleSchedule(
             destination: destinationStation,
             trains,
             connections,
+            journeyFares: journeyFares(routeFares),
             meta,
         },
         {
