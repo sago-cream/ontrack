@@ -1,6 +1,6 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 
-import worker from '../src/index';
+import worker, { shouldRefreshLiveBoardForCron } from '../src/index';
 import { TDXServiceError } from '../src/tdx';
 import type { Env, Station } from '../src/types';
 
@@ -400,5 +400,86 @@ describe('Android API access', () => {
             );
             expect(state.prepareCalls).toBe(0);
         });
+    }
+});
+
+test('live refresh follows Taipei weekday and weekend windows', () => {
+    const due = (time: string) =>
+        shouldRefreshLiveBoardForCron(new Date(time + '+08:00'));
+
+    expect(due('2026-07-06T07:10')).toBeTrue();
+    expect(due('2026-07-06T17:20')).toBeTrue();
+    expect(due('2026-07-06T14:10')).toBeFalse();
+    expect(due('2026-07-06T14:30')).toBeTrue();
+    expect(due('2026-07-04T07:30')).toBeFalse();
+    expect(due('2026-07-04T08:00')).toBeTrue();
+    expect(due('2026-07-04T17:10')).toBeFalse();
+    expect(due('2026-07-04T17:30')).toBeTrue();
+});
+
+test('scheduled refresh uses the scheduled Taipei hour for demand and the actual call day for budget', async () => {
+    const hours: number[] = [];
+    const budgets: unknown[][] = [];
+    const env = {
+        DB: {
+            prepare(sql: string) {
+                return {
+                    bind(...args: unknown[]) {
+                        return {
+                            async first() {
+                                if (!sql.includes('route_time_interest'))
+                                    return null;
+                                if (sql.includes('taipei_hour'))
+                                    hours.push(Number(args[0]));
+                                return { present: 1 };
+                            },
+                            async run() {
+                                budgets.push(args);
+                                return { meta: { changes: 0 } };
+                            },
+                        };
+                    },
+                };
+            },
+        },
+    } as unknown as Env;
+    const fetch = spyOn(globalThis, 'fetch').mockRejectedValue(
+        new Error('unexpected network')
+    );
+    try {
+        for (const at of [
+            '2026-07-05T23:00',
+            '2026-07-06T00:00',
+            '2026-07-06T07:10',
+            '2026-07-06T14:10',
+        ]) {
+            setSystemTime(
+                new Date(
+                    at === '2026-07-05T23:00'
+                        ? '2026-07-06T00:01+08:00'
+                        : at + '+08:00'
+                )
+            );
+            const { ctx, waitUntilCalls } = createContext();
+            await worker.scheduled(
+                {
+                    cron: '*/10 * * * *',
+                    scheduledTime: Date.parse(at + '+08:00'),
+                } as ScheduledController,
+                env,
+                ctx
+            );
+            await Promise.all(waitUntilCalls);
+        }
+        expect(hours).toEqual([23, 0, 7]);
+        expect(budgets.map((args) => args[0])).toEqual([
+            'live-board:background:2026-07-06',
+            'live-board:background:2026-07-06',
+            'live-board:background:2026-07-06',
+        ]);
+        expect(fetch).not.toHaveBeenCalled();
+    } finally {
+        setSystemTime();
+        fetch.mockRestore();
     }
 });

@@ -511,7 +511,8 @@ export async function refreshLiveBoardForCron(env: Env, date = new Date()) {
         return null;
     }
 
-    return refreshLiveBoardWithBudget(env, 'background', date);
+    // Delayed cron delivery must spend the budget for the actual call day.
+    return refreshLiveBoardWithBudget(env, 'background');
 }
 
 export async function ensureStations(env: Env) {
