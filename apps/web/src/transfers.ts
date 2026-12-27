@@ -105,6 +105,19 @@ export function planTrips(
         );
 }
 
+export function intermediateStops(
+    leg: TrainInfo,
+    viaId: string,
+    returningFromDestination: boolean
+) {
+    const ids = leg.stopIds;
+    if (!ids) return;
+    const index = ids.indexOf(viaId);
+    if (index < 0) return;
+    const stops = ids.slice(0, index);
+    return returningFromDestination ? stops.reverse() : stops;
+}
+
 export interface Interchange {
     id: string;
     first: TrainInfo[];

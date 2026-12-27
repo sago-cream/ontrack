@@ -8,6 +8,7 @@ import {
 import {
     compareTrips,
     groupCalls,
+    intermediateStops,
     planTrips,
     rankedTrains,
     totalFare,
@@ -176,4 +177,13 @@ test('a transfer fare requires both legs', () => {
     expect(totalFare(null, 480)).toBeNull();
     expect(totalFare(22, undefined)).toBeNull();
     expect(totalFare(0, 480)).toBe(480);
+});
+
+test('stop disclosure respects travel order and distinguishes missing data from nonstop', () => {
+    const leg = { ...first, stopIds: ['b', 'a', 'via', 'beyond'] };
+    expect(intermediateStops(leg, 'via', true)).toEqual(['a', 'b']);
+    expect(intermediateStops(leg, 'via', false)).toEqual(['b', 'a']);
+    expect(intermediateStops(leg, 'b', false)).toEqual([]);
+    expect(intermediateStops(first, 'via', true)).toBeUndefined();
+    expect(intermediateStops(leg, 'missing', false)).toBeUndefined();
 });

@@ -47,6 +47,7 @@ export interface TDXStopTime {
 export interface TDXFullTimetable {
     TrainInfo: {
         TrainNo: string;
+        EndingStationID?: string;
         TrainTypeName: { Zh_tw: string };
         TrainTypeCode?: string;
         Direction: number;

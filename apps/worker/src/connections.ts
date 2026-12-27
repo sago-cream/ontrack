@@ -38,6 +38,11 @@ export function connectionTrains(
                           trainType: info.TrainTypeName.Zh_tw,
                           direction: info.Direction,
                           delay: delays.get(info.TrainNo),
+                          terminusId:
+                              info.EndingStationID || stops.at(-1)?.StationID,
+                          // Preserve non-interchange stops before intersecting calls.
+                          // Both arrays start at the search endpoint.
+                          stopIds: calls.map(([id]) => id),
                           anchor,
                           calls,
                       },

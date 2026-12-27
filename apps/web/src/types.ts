@@ -7,6 +7,8 @@ export interface Station {
 }
 
 export interface TrainInfo {
+    terminusId?: string;
+    stopIds?: string[]; // Ordered outward from the journey endpoint, including the interchange.
     transfer?: {
         first: TrainInfo;
         second: TrainInfo;
@@ -41,7 +43,7 @@ export interface TrainInfo {
 
 export interface ConnectionTrain extends Pick<
     TrainInfo,
-    'trainNo' | 'trainType' | 'direction' | 'delay'
+    'trainNo' | 'trainType' | 'direction' | 'delay' | 'terminusId' | 'stopIds'
 > {
     anchor: string;
     calls: [string, string, number?, number?][];

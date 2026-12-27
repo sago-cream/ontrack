@@ -31,3 +31,19 @@ test('connections require usable stops in travel order on both trains', () => {
     expect(result.first[0].calls).toEqual([['x', '08:02']]);
     expect(result.second[0].calls).toEqual([['x', '08:12']]);
 });
+
+test('retains intermediate calls and train termini beyond the passenger journey', () => {
+    const result = connectionTrains(
+        [
+            train('1', ['start', 'local', 'closed', 'via', 'terminus']),
+            train('2', ['other', 'via', 'a', 'b', 'end', 'beyond']),
+        ],
+        'start',
+        'end',
+        new Map()
+    );
+    expect(result.first[0].stopIds).toEqual(['local', 'via', 'terminus']);
+    expect(result.second[0].stopIds).toEqual(['b', 'a', 'via', 'other']);
+    expect(result.first[0].calls).toEqual([['via', '08:03']]);
+    expect(result.second[0].terminusId).toBe('beyond');
+});
