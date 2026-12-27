@@ -65,6 +65,9 @@ export const translations = {
         'settings.messageFormatArrivalOnly': '抵達時間',
         'settings.messageFormatRouteArrival': '路線與抵達',
         'settings.trainFilters': '列車篩選',
+        'settings.transferFareNote': '轉乘票價依各段車種及里程估算。',
+        'settings.cardFareNote':
+            '不出站轉乘，按全程估算。若搭自強號，前 50 公里按區間車票價，超出部分按自強號票價。',
         'settings.electronicTicketOnly': '使用電子票證（僅顯示可搭班次）',
         'settings.customizeMessage': '自訂分享訊息',
         'settings.messageEditorTitle': '分享訊息',
@@ -319,6 +322,10 @@ export const translations = {
         'settings.messageFormatArrivalOnly': 'Arrival only',
         'settings.messageFormatRouteArrival': 'Route and arrival',
         'settings.trainFilters': 'Train filters',
+        'settings.transferFareNote':
+            'Transfer fares are estimated from the train type and distance of each leg.',
+        'settings.cardFareNote':
+            'Stay inside the gates for a single fare. If you take a Tze-Chiang, we estimate the first 50 km of the trip at the local rate and the rest at the express rate.',
         'settings.electronicTicketOnly':
             'Use fare card prices and eligible trains only',
         'settings.customizeMessage': 'Customize share message',

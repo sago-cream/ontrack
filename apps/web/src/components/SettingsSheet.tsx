@@ -344,13 +344,13 @@ export function SettingsSheet({
                                 isEnabled={electronicTicketOnly}
                                 onChange={onElectronicTicketOnlyChange}
                             />
-                            {electronicTicketOnly && (
-                                <small className='settings-fare-note'>
-                                    {language === 'en'
-                                        ? 'Adult card estimate for one tap in and out. If you ride a Tze-Chiang, the 50 km threshold includes all legs.'
-                                        : '普通卡以進出站全程估算。站內轉乘自強號時，50 公里包含其他車種的搭乘里程。'}
-                                </small>
-                            )}
+                            <small className='settings-fare-note'>
+                                {t(
+                                    electronicTicketOnly
+                                        ? 'settings.cardFareNote'
+                                        : 'settings.transferFareNote'
+                                )}
+                            </small>
                             <label className='settings-toggle'>
                                 {language === 'en'
                                     ? 'Minimum transfer time'

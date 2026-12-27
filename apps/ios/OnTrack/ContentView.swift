@@ -2441,6 +2441,13 @@ private struct SettingsSheet: View {
                                     title: AppText.electronicTicketOnly,
                                     isOn: $electronicTicketOnly
                                 )
+                                Text(AppText.transferFareNote(usingCard: electronicTicketOnly))
+                                    .font(OnTrackFont.caption)
+                                    .foregroundStyle(OnTrackTheme.dimText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.horizontal, OnTrackTheme.space4)
+                                    .padding(.bottom, OnTrackTheme.space2)
                                 let waitTitle = AppLanguageSetting.current.isZh ? "最短轉乘時間" : "Minimum transfer time"
                                 let unit = AppLanguageSetting.current.isZh ? "分鐘" : "min"
                                 Menu {
