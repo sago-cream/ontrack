@@ -2440,7 +2440,7 @@ private struct SettingsSheet: View {
 
                             SettingsDivider()
 
-                            SettingsOptionGroup(title: AppText.defaultMessageFormat) {
+                            SettingsOptionGroup(title: AppText.preferences) {
                                 SettingsNavigationButton(
                                     title: AppText.customizeShareMessage,
                                     detail: currentMessagePreview
@@ -2448,33 +2448,46 @@ private struct SettingsSheet: View {
                                     migrateLegacyMessageTemplate()
                                     editsMessageTemplate = true
                                 }
-                            }
-
-                            SettingsDivider()
-
-                            SettingsOptionGroup(title: AppText.trainFilters) {
+                                let waitTitle = AppLanguageSetting.current.isZh ? "最短轉乘時間" : "Minimum transfer time"
+                                let unit = AppLanguageSetting.current.isZh ? "分鐘" : "min"
+                                Menu {
+                                    Picker(waitTitle, selection: $minimumWait) {
+                                        ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
+                                            Text("\(minutes) \(unit)").tag(minutes)
+                                        }
+                                    }
+                                    .pickerStyle(.inline)
+                                } label: {
+                                    HStack {
+                                        Text(waitTitle)
+                                            .font(OnTrackFont.control)
+                                            .foregroundStyle(OnTrackTheme.text)
+                                        Spacer()
+                                        HStack(spacing: OnTrackTheme.space1) {
+                                            Text("\(minimumWait) \(unit)")
+                                            Image(systemName: "chevron.up.chevron.down")
+                                                .font(OnTrackFont.captionStrong)
+                                        }
+                                        .foregroundStyle(OnTrackTheme.primary)
+                                        .fixedSize()
+                                    }
+                                    .padding(.horizontal, OnTrackTheme.space4)
+                                    .frame(minHeight: OnTrackTheme.controlHeight)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(waitTitle)
+                                .accessibilityValue("\(minimumWait) \(unit)")
                                 SettingsToggleRow(
                                     title: AppText.electronicTicketOnly,
                                     isOn: $electronicTicketOnly
                                 )
-                                let waitTitle = AppLanguageSetting.current.isZh ? "最短轉乘時間" : "Minimum transfer time"
-                                HStack {
-                                    Text(waitTitle)
-                                        .font(OnTrackFont.control)
-                                        .foregroundStyle(OnTrackTheme.text)
-                                        .accessibilityHidden(true)
-                                    Spacer()
-                                    Picker(waitTitle, selection: $minimumWait) {
-                                        ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { minutes in
-                                            Text("\(minutes)" + (AppLanguageSetting.current.isZh ? " 分鐘" : " min")).tag(minutes)
-                                        }
-                                    }
-                                    .pickerStyle(.menu)
-                                    .labelsHidden()
-                                    .fixedSize()
-                                }
-                                .padding(.horizontal, OnTrackTheme.space4)
-                                .frame(minHeight: OnTrackTheme.controlHeight)
+                                Text(AppText.cardFareNote)
+                                    .font(OnTrackFont.caption)
+                                    .foregroundStyle(OnTrackTheme.dimText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.horizontal, OnTrackTheme.space4)
                             }
 
                             SettingsDivider()

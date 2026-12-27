@@ -416,6 +416,10 @@
     grid-row: 1 / span 2;
 }
 .settings-wait {
+    margin: 0;
+    padding-inline: 0;
+    text-align: end;
+    text-align-last: end;
     font: inherit;
     color: var(--color-primary);
     border: none;

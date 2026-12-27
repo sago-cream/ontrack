@@ -326,35 +326,16 @@ export function SettingsSheet({
 
                         <div className='settings-divider' />
 
-                        <SettingsOptionGroup
-                            title={t('settings.defaultMessageFormat')}
-                        >
+                        <SettingsOptionGroup title={t('settings.preferences')}>
                             <SettingsNavigationButton
                                 label={t('settings.customizeMessage')}
                                 detail={messagePreview}
                                 onClick={() => setPage('messageFormat')}
                             />
-                        </SettingsOptionGroup>
-
-                        <div className='settings-divider' />
-
-                        <SettingsOptionGroup title={t('settings.trainFilters')}>
-                            <SettingsToggle
-                                label={t('settings.electronicTicketOnly')}
-                                isEnabled={electronicTicketOnly}
-                                onChange={onElectronicTicketOnlyChange}
-                            />
-                            {electronicTicketOnly && (
-                                <small className='settings-fare-note'>
-                                    {language === 'en'
-                                        ? 'Adult card estimate for one tap in and out. If you ride a Tze-Chiang, the 50 km threshold includes all legs.'
-                                        : '普通卡以進出站全程估算。站內轉乘自強號時，50 公里包含其他車種的搭乘里程。'}
-                                </small>
-                            )}
                             <label className='settings-toggle'>
                                 {language === 'en'
                                     ? 'Minimum transfer time'
-                                    : '最短換車時間'}
+                                    : '最短轉乘時間'}
                                 <select
                                     className='settings-wait'
                                     value={minimumWait}
@@ -374,6 +355,14 @@ export function SettingsSheet({
                                     ))}
                                 </select>
                             </label>
+                            <SettingsToggle
+                                label={t('settings.electronicTicketOnly')}
+                                isEnabled={electronicTicketOnly}
+                                onChange={onElectronicTicketOnlyChange}
+                            />
+                            <small className='settings-fare-note'>
+                                {t('settings.cardFareNote')}
+                            </small>
                         </SettingsOptionGroup>
 
                         <div className='settings-divider' />
