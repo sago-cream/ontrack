@@ -7,8 +7,15 @@ import { storyTransferLeg } from '../fixtures/storyFixtures';
 import { useI18n } from '../i18n/useI18n';
 import { isAndroid, NativeApp } from '../native/platform';
 import { useModal } from '../native/useModal';
-import { clock, planTrips, suggestVia, type Trip } from '../transfers';
-import type { ScheduleResponse, Station } from '../types';
+import {
+    clock,
+    compareTrips,
+    fallbackHubs,
+    groupCalls,
+    minutes,
+    type Interchange,
+} from '../transfers';
+import type { Station, TrainInfo } from '../types';
 import type { TimeMode } from './TimeSelector';
 import { parseTrainType } from './TrainList';
 import { TrainListSkeleton } from './TrainListSkeleton';
@@ -16,6 +23,8 @@ import { TrainListSkeleton } from './TrainListSkeleton';
 import './TransferPlanner.css';
 
 interface Props {
+    onDirect: (train: TrainInfo) => void;
+    selected: TrainInfo | null;
     stations: Station[];
     originId: string;
     destId: string;
@@ -29,7 +38,15 @@ export function TransferPlanner(props: Props) {
     const [open, setOpen] = useState(false);
     const { language, t } = useI18n();
     const modal = useModal(open, () => setOpen(false));
-    const title = language === 'en' ? 'Transfers' : '轉乘';
+    const latest = props.mode === 'arrival' || props.mode === 'lastTrain';
+    const title =
+        language === 'en'
+            ? latest
+                ? 'Can I leave later?'
+                : 'Check faster routes'
+            : latest
+              ? '轉乘能晚點出發嗎？'
+              : '轉乘會更快嗎？';
     return (
         <>
             <button
@@ -65,7 +82,13 @@ export function TransferPlanner(props: Props) {
                                     <X />
                                 </button>
                             </header>
-                            <Planner {...props} />
+                            <Planner
+                                {...props}
+                                onDirect={(train) => {
+                                    props.onDirect(train);
+                                    setOpen(false);
+                                }}
+                            />
                         </section>
                     </div>,
                     document.body
@@ -74,130 +97,102 @@ export function TransferPlanner(props: Props) {
     );
 }
 
-function Planner(props: Props) {
-    const { stations, originId, destId, date, time, mode } = props;
-    const { language } = useI18n();
-    const en = language === 'en';
-    const name = (s: Station) => (en ? s.nameEn || s.name : s.name);
-    const origin = stations.find((s) => s.id === originId)!;
-    const dest = stations.find((s) => s.id === destId)!;
-    const choices = stations.filter((s) => s !== origin && s !== dest);
-    const [viaId, setVia] = useState(
-        () => suggestVia(origin, dest, choices).id
-    );
-    const via = choices.find((s) => s.id === viaId) ?? choices[0];
-    const [view, setView] = useState(0);
-    const [minimum, setMinimum] = useState(10);
-    const views = en
-        ? ['Compare', 'Radar', 'Buffer', 'Timeline', 'Build']
-        : ['混合班表', '接車雷達', '換車時間', '時間軸', '接龍選車'];
-    return (
-        <div className='transfer-content'>
-            <div className='transfer-row'>
-                <strong>
-                    {name(origin)} → {name(dest)}
-                </strong>
-                <small>
-                    {date} ·{' '}
-                    {mode === 'lastTrain'
-                        ? en
-                            ? 'Last'
-                            : '末班'
-                        : `${time} ${mode === 'arrival' ? (en ? 'arrive by' : '前抵達') : en ? 'depart' : '出發'}`}
-                </small>
-            </div>
-            <label className='transfer-row'>
-                {en ? 'Change at' : '換車站'}
-                <select value={via.id} onChange={(e) => setVia(e.target.value)}>
-                    {choices.map((s) => (
-                        <option key={s.id} value={s.id}>
-                            {name(s)}
-                        </option>
-                    ))}
-                </select>
-            </label>
-            <div className='transfer-tabs'>
-                {views.map((label, i) => (
-                    <button
-                        key={label}
-                        aria-pressed={view === i}
-                        onClick={() => setView(i)}
-                    >
-                        {label}
-                    </button>
-                ))}
-            </div>
-            {view === 2 && (
-                <label className='transfer-row'>
-                    {en ? 'Minimum wait' : '至少預留'}{' '}
-                    <input
-                        type='range'
-                        min={5}
-                        max={60}
-                        step={5}
-                        value={minimum}
-                        onChange={(e) => setMinimum(Number(e.target.value))}
-                    />
-                    {minimum} {en ? 'min' : '分'}
-                </label>
-            )}
-            <Results
-                key={via.id}
-                {...props}
-                viaId={via.id}
-                names={[name(origin), name(via), name(dest)]}
-                view={view}
-                minimum={view === 2 ? minimum : 5}
-            />
-        </div>
-    );
+interface Search {
+    direct: TrainInfo[];
+    groups: Interchange[];
+    limited: boolean;
 }
 
-function Results({
+function Planner({
+    stations,
     originId,
     destId,
     date,
     time,
     mode,
     ticketOnly,
-    viaId,
-    names,
-    view,
-    minimum,
-}: Props & { viaId: string; names: string[]; view: number; minimum: number }) {
+    selected,
+    onDirect,
+}: Props) {
     const { language, t } = useI18n();
     const en = language === 'en';
-    const [data, setData] = useState<ScheduleResponse[]>();
+    const name = (id: string) => {
+        const s = stations.find((s) => s.id === id);
+        return (en ? s?.nameEn : s?.name) || s?.name || id;
+    };
+    const [minimum, setMinimum] = useState(5);
+    const [data, setData] = useState<Search>();
     const [error, setError] = useState('');
     const [retry, setRetry] = useState(0);
-    const [feeder, setFeeder] = useState('');
     const [notice, setNotice] = useState('');
     useEffect(() => {
         let stopped = false;
         let timer: number;
         async function load() {
             try {
-                const schedules = await Promise.all(
-                    [
-                        [originId, destId],
-                        [originId, viaId],
-                        [viaId, destId],
-                    ].map(([from, to]) => api.getSchedule(from, to, date))
-                );
+                const schedule = await api.getSchedule(originId, destId, date, {
+                    connections: true,
+                });
                 if (stopped) return;
-                if (
-                    schedules.some(
-                        (s) => s.meta?.scheduleCacheStatus === 'warming'
-                    )
-                ) {
+                if (schedule.meta?.scheduleCacheStatus === 'warming') {
                     timer = window.setTimeout(load, 4000);
                     return;
                 }
-                if (isShowcaseMode()) {
-                    schedules[1] = storyTransferLeg(schedules[1], 'first');
-                    schedules[2] = storyTransferLeg(schedules[2], 'second');
+                const result: Search = {
+                    direct: schedule.trains,
+                    groups: groupCalls(schedule),
+                    limited: false,
+                };
+                if (!schedule.connections) {
+                    const choices = stations.filter(
+                        (s) => s.id !== originId && s.id !== destId
+                    );
+                    if (isShowcaseMode()) {
+                        result.groups = [
+                            {
+                                id: choices[0].id,
+                                first: storyTransferLeg(schedule, 'first')
+                                    .trains,
+                                second: storyTransferLeg(schedule, 'second')
+                                    .trains,
+                            },
+                        ];
+                    } else {
+                        // Older API deployments only expose station pairs. Keep the search
+                        // bounded and label the coverage instead of claiming a network-wide result.
+                        result.limited = true;
+                        const hubs = fallbackHubs(
+                            schedule.origin,
+                            schedule.destination,
+                            choices
+                        );
+                        const pairs = await Promise.all(
+                            hubs.map(async ({ id }) => {
+                                const [a, b] = await Promise.all([
+                                    api.getSchedule(originId, id, date),
+                                    api.getSchedule(id, destId, date),
+                                ]);
+                                return {
+                                    id,
+                                    first: a.trains,
+                                    second: b.trains,
+                                    warming: [a, b].some(
+                                        (s) =>
+                                            s.meta?.scheduleCacheStatus ===
+                                            'warming'
+                                    ),
+                                };
+                            })
+                        );
+                        if (stopped) return;
+                        if (pairs.some((pair) => pair.warming)) {
+                            timer = window.setTimeout(load, 4000);
+                            return;
+                        }
+                        result.groups = pairs;
+                    }
                 }
-                setData(schedules);
+                setData(result);
                 timer = window.setTimeout(load, 300000);
             } catch (err) {
                 if (!stopped)
@@ -215,49 +210,7 @@ function Results({
             stopped = true;
             window.clearTimeout(timer);
         };
-    }, [originId, destId, date, viaId, retry, t]);
-    if (error)
-        return (
-            <button
-                onClick={() => {
-                    setError('');
-                    setRetry(retry + 1);
-                }}
-            >
-                {error} · {en ? 'Retry' : '重試'}
-            </button>
-        );
-    if (!data) return <TrainListSkeleton showLabel={false} />;
-    const trips = planTrips(
-        data[0].trains,
-        data[1].trains,
-        data[2].trains,
-        time,
-        mode,
-        ticketOnly,
-        minimum
-    );
-    const bestDirect = trips.find((r) => !r.second);
-    const changes = trips.filter((r) => r.second);
-    const feeders = [
-        ...new Map(changes.map((r) => [r.first.trainNo, r.first])).values(),
-    ];
-    const selected = feeders.find((f) => f.trainNo === feeder) ?? feeders[0];
-    const label = (train: Trip['first']) =>
-        parseTrainType(train.trainType, language) + ' ' + train.trainNo;
-    const mins = (m: number) => m + (en ? ' min' : ' 分');
-    const seen = new Set<string>();
-    const rows = (view === 0 ? trips : changes)
-        .filter((r) => {
-            if (view === 4) return r.first === selected;
-            const key = r.first.trainNo + (r.second ? '-change' : '-direct');
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        })
-        .slice(0, view === 4 ? undefined : 20);
-    const earliest = Math.min(...rows.map((r) => r.start));
-    const span = Math.max(...rows.map((r) => r.end)) - earliest;
+    }, [originId, destId, date, stations, retry, t]);
     async function share(text: string) {
         try {
             if (isAndroid()) await NativeApp.share({ text });
@@ -271,155 +224,183 @@ function Results({
                 setNotice(en ? 'Share failed' : '分享失敗');
         }
     }
+    if (error)
+        return (
+            <button
+                onClick={() => {
+                    setError('');
+                    setRetry(retry + 1);
+                }}
+            >
+                {error} · {en ? 'Retry' : '重試'}
+            </button>
+        );
+    if (!data)
+        return (
+            <div className='transfer-content'>
+                <p>{en ? 'Checking connections…' : '正在比對轉乘班次…'}</p>
+                <TrainListSkeleton showLabel={false} />
+            </div>
+        );
+    const { baseline, alternatives, gains, latest } = compareTrips(
+        data.direct,
+        data.groups,
+        time,
+        mode,
+        ticketOnly,
+        minimum
+    );
+    const best = alternatives[0];
+    const label = (train: TrainInfo) =>
+        parseTrainType(train.trainType, language) + ' ' + train.trainNo;
+    const mins = (m: number) => m + (en ? ' min' : ' 分');
+    const benefit = (n: number) =>
+        latest
+            ? en
+                ? 'Leave ' + mins(n) + ' later'
+                : '晚 ' + mins(n) + ' 出發'
+            : en
+              ? 'Arrive ' + mins(n) + ' earlier'
+              : '早 ' + mins(n) + ' 抵達';
+    const headline = best
+        ? baseline
+            ? benefit(gains(best))
+            : en
+              ? 'One change available'
+              : '轉乘一次可抵達'
+        : baseline
+          ? en
+              ? 'Keep it direct'
+              : '搭直達車就好'
+          : en
+            ? 'No matching journeys'
+            : '查無符合時間的班次';
+    const fastest = best ?? baseline;
+    const selectedEnd = selected
+        ? minutes(selected.arrivalTime) + (selected.delay ?? 0)
+        : 0;
     return (
-        <>
-            <small>
-                {en
-                    ? 'Same day · Change in ' +
-                      minimum +
-                      '–120 min · Times include known delays'
-                    : '當日換車 ' + minimum + '–120 分 · 時間含已知誤點'}
-            </small>
-            {view === 0 &&
-                bestDirect &&
-                changes.length > 0 &&
-                mode !== 'lastTrain' &&
-                mode !== 'arrival' && (
-                    <div className='transfer-comparison'>
-                        {[bestDirect, changes[0]].map((r) => (
-                            <div key={r.second ? 'transfer' : 'direct'}>
-                                <small>
-                                    {r.second
-                                        ? (en ? 'Via ' : '經 ') + names[1]
-                                        : en
-                                          ? 'Direct'
-                                          : '直達'}
-                                </small>
-                                <strong>
-                                    {clock(r.end)} {en ? 'arrival' : '抵達'}
-                                </strong>
-                            </div>
-                        ))}
+        <div className='transfer-content'>
+            <div className='transfer-row'>
+                <strong>
+                    {name(originId)} → {name(destId)}
+                </strong>
+                <small>
+                    {date} ·{' '}
+                    {mode === 'lastTrain'
+                        ? en
+                            ? 'Last'
+                            : '末班'
+                        : `${time} ${latest ? (en ? 'arrive by' : '前抵達') : en ? 'depart' : '出發'}`}
+                </small>
+            </div>
+            <div className='transfer-verdict' aria-live='polite'>
+                <strong>{headline}</strong>
+                {best ? (
+                    <span>
+                        {en ? 'Change at ' : '在 '}
+                        {name(best.via!)}
+                        {en ? ' · ' : ' 換車 · '}
+                        {en ? 'Wait ' : '等 '}
+                        {mins(best.wait)}
+                    </span>
+                ) : (
+                    baseline && (
+                        <span>
+                            {en
+                                ? latest
+                                    ? 'No connection leaves later.'
+                                    : 'No faster connection found.'
+                                : latest
+                                  ? '沒有能更晚出發的轉乘。'
+                                  : '沒有找到更早抵達的轉乘。'}
+                        </span>
+                    )
+                )}
+                {baseline && (
+                    <div className='transfer-row'>
+                        <span>
+                            {en ? 'Best direct' : '最佳直達'} ·{' '}
+                            {label(baseline.first)}
+                        </span>
+                        <b>
+                            {clock(baseline.start)} → {clock(baseline.end)}
+                        </b>
                     </div>
                 )}
-            {view === 3 && rows.length > 0 && (
-                <div className='transfer-row'>
-                    <small>{clock(earliest)}</small>
-                    <small>
-                        {en
-                            ? 'First · Wait · Second'
-                            : '首班車 · 候車 · 接續班次'}
-                    </small>
-                    <small>{clock(earliest + span)}</small>
-                </div>
-            )}
-            {!changes.length && (
-                <p role='status'>
-                    {en
-                        ? 'No connections. Try another station or time.'
-                        : '沒有符合的轉乘，請改選換車站或時間。'}
-                </p>
-            )}
-            {view === 4 && selected && (
-                <label className='transfer-row'>
-                    {en ? 'First train' : '第一班車'}
-                    <select
-                        value={selected.trainNo}
-                        onChange={(e) => setFeeder(e.target.value)}
+                {!latest &&
+                    selected &&
+                    fastest &&
+                    selectedEnd > fastest.end &&
+                    selected.trainNo !== baseline?.first.trainNo && (
+                        <small>
+                            {en ? 'Compared with ' : '比已選的 '}
+                            {label(selected)} ({clock(selectedEnd)}) ·{' '}
+                            {benefit(selectedEnd - fastest.end)}
+                        </small>
+                    )}
+            </div>
+            {!best &&
+                baseline &&
+                baseline.first.trainNo !== selected?.trainNo && (
+                    <button
+                        className='transfer-choose'
+                        onClick={() => onDirect(baseline.first)}
                     >
-                        {feeders.map((f) => (
-                            <option key={f.trainNo} value={f.trainNo}>
-                                {f.departureTime} {label(f)}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            )}
-            {notice && <small role='status'>{notice}</small>}
-            {rows.map((r) => {
-                const { first, second, start, end, reach, wait } = r;
-                const next =
-                    view === 1
-                        ? changes
-                              .filter((x) => x.first === first && x.wait > wait)
-                              .sort((a, b) => a.wait - b.wait)[0]
-                        : undefined;
+                        {en ? 'Select ' : '改搭 '}
+                        {label(baseline.first)}
+                    </button>
+                )}
+            {alternatives.map((trip, i) => {
+                const { first, second, start, reach, end, wait, via } = trip;
+                const stop = name(via!);
                 const legs = [
-                    `${clock(start)} ${names[0]} → ${clock(reach)} ${second ? names[1] : names[2]} · ${label(first)}`,
+                    `${clock(start)} ${name(originId)} → ${clock(reach)} ${stop} · ${label(first)}`,
+                    `${clock(reach + wait)} ${stop} → ${clock(end)} ${name(destId)} · ${label(second!)}`,
                 ];
-                if (second)
-                    legs.push(
-                        `${clock(reach + wait)} ${names[1]} → ${clock(end)} ${names[2]} · ${label(second)}`
-                    );
                 return (
                     <details
+                        open={i === 0}
+                        key={first.trainNo + '-' + second!.trainNo + '-' + via}
                         className='transfer-trip'
-                        key={first.trainNo + '-' + second?.trainNo}
                     >
                         <summary>
-                            {view === 1 && (
-                                <div className='transfer-radar'>
-                                    <strong>{mins(wait)}</strong>
-                                    {first.status === 'unknown' ||
-                                    second?.status === 'unknown'
-                                        ? en
-                                            ? 'Scheduled gap'
-                                            : '依時刻估算'
-                                        : en
-                                          ? 'Estimated gap'
-                                          : '預估換車時間'}
-                                    {next && (
-                                        <small>
-                                            {en ? 'Backup' : '備用'}{' '}
-                                            {clock(reach + next.wait)} ·{' '}
-                                            {label(next.second!)}
-                                        </small>
-                                    )}
-                                </div>
-                            )}
                             <div className='transfer-row'>
                                 <strong>
                                     {clock(start)} → {clock(end)}
                                 </strong>
-                                <span>{mins(end - start)}</span>
-                            </div>
-                            {view === 3 && (
-                                <div
-                                    className='transfer-track'
-                                    style={{
-                                        marginLeft:
-                                            ((start - earliest) / span) * 100 +
-                                            '%',
-                                        width:
-                                            ((end - start) / span) * 100 + '%',
-                                    }}
-                                >
-                                    <i style={{ flex: reach - start }} />
-                                    <i style={{ flex: wait }} />
-                                    <i style={{ flex: end - reach - wait }} />
-                                </div>
-                            )}
-                            <div className='transfer-row'>
-                                <span>
-                                    {label(first)}{' '}
-                                    {second && ' → ' + label(second)}
-                                </span>
-                                <b
-                                    className={
-                                        second && wait < 10 ? 'tight' : ''
-                                    }
-                                >
-                                    {second
-                                        ? (en ? 'Wait ' : '等 ') + mins(wait)
-                                        : en
-                                          ? 'Direct'
-                                          : '直達'}
+                                <b>
+                                    {i && baseline
+                                        ? benefit(gains(trip))
+                                        : mins(end - start)}
                                 </b>
                             </div>
+                            <div className='transfer-track'>
+                                <i style={{ flex: reach - start }} />
+                                <i style={{ flex: wait }} />
+                                <i style={{ flex: end - reach - wait }} />
+                            </div>
+                            <div className='transfer-row'>
+                                <span>
+                                    {label(first)} → {label(second!)}
+                                </span>
+                                <span>
+                                    {stop} · {mins(wait)}
+                                </span>
+                            </div>
                         </summary>
-                        {legs.map((l) => (
-                            <p key={l}>{l}</p>
-                        ))}
+                        <p>{legs[0]}</p>
+                        <b className={wait < 10 ? 'tight' : ''}>
+                            {wait < 10
+                                ? en
+                                    ? 'Tight connection · '
+                                    : '換車時間較短 · '
+                                : en
+                                  ? 'Change trains · '
+                                  : '換車 · '}
+                            {mins(wait)}
+                        </b>
+                        <p>{legs[1]}</p>
                         <button
                             className='transfer-launch'
                             onClick={() => share([date, ...legs].join('\n'))}
@@ -430,6 +411,30 @@ function Results({
                     </details>
                 );
             })}
-        </>
+            <label className='transfer-row'>
+                {en ? 'Minimum wait' : '至少預留'}
+                <input
+                    type='range'
+                    min={5}
+                    max={60}
+                    step={5}
+                    value={minimum}
+                    onChange={(e) => setMinimum(Number(e.target.value))}
+                />
+                {mins(minimum)}
+            </label>
+            {notice && <small role='status'>{notice}</small>}
+            <small>
+                {en
+                    ? 'Same day · One change · Up to 120 min wait · Includes known delays'
+                    : '限當日轉乘一次，候車最多 120 分鐘，已計入已知誤點。'}
+            </small>
+            {data.limited && (
+                <small>
+                    {en ? 'Checked only: ' : '本次僅比對 '}
+                    {data.groups.map((g) => name(g.id)).join('、')}
+                </small>
+            )}
+        </div>
     );
 }

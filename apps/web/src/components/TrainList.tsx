@@ -377,10 +377,20 @@ export function TrainList({
                 : allTrains,
         [allTrains, electronicTicketOnly]
     );
-    const { displayTrains, recommendedTrain } = useMemo(
+    const { displayTrains: windowTrains, recommendedTrain } = useMemo(
         () => buildDisplayState(eligibleTrains, time, timeMode),
         [eligibleTrains, time, timeMode]
     );
+
+    // A faster express chosen from the comparison can depart beyond the usual three rows.
+    const displayTrains = useMemo(() => {
+        const chosen = eligibleTrains.find(
+            (train) => train.trainNo === selectedTrainNo && canBoardTrain(train)
+        );
+        return chosen && !windowTrains.includes(chosen)
+            ? [...windowTrains, chosen]
+            : windowTrains;
+    }, [eligibleTrains, selectedTrainNo, windowTrains]);
 
     useEffect(() => {
         const selected =

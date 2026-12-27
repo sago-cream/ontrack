@@ -1,8 +1,6 @@
 .boarding-heading-row,
 .transfer-row,
-.transfer-launch,
-.transfer-tabs,
-.transfer-radar {
+.transfer-launch {
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -20,7 +18,8 @@
     min-height: var(--space-8);
     font-size: var(--text-sm);
 }
-.transfer-sheet {
+.settings-sheet.transfer-sheet {
+    height: auto;
     max-width: var(--content-mobile);
     color: var(--color-text);
     font-variant-numeric: tabular-nums;
@@ -41,40 +40,10 @@
 .transfer-content small {
     color: var(--color-text-dim);
 }
-.transfer-content select {
-    min-height: var(--size-touch);
-    max-width: 70%;
-    flex: 1;
-    background: var(--color-bg-light);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    padding-inline: var(--space-3);
-    font: inherit;
-    color: inherit;
-}
 .transfer-content input {
     accent-color: var(--color-primary);
     min-width: 0;
     flex: 1;
-}
-.transfer-tabs {
-    gap: 0;
-    border-radius: var(--radius-lg);
-    background: var(--color-hover);
-    padding: var(--space-1);
-}
-.transfer-tabs button {
-    flex: 1;
-    min-height: var(--size-touch);
-    font-size: var(--text-xs);
-    padding: 0;
-    border-radius: var(--radius-md);
-    color: var(--color-text-dim);
-}
-.transfer-tabs [aria-pressed='true'] {
-    color: var(--color-primary);
-    background: var(--color-bg-light);
-    box-shadow: var(--shadow-surface);
 }
 .transfer-trip {
     border-radius: var(--radius-lg);
@@ -122,34 +91,32 @@
 .transfer-track i:last-child {
     background: var(--color-text-dim);
 }
-.transfer-radar {
-    flex-wrap: wrap;
-    background: var(--color-primary-subtle);
-    border-radius: var(--radius-md);
-    padding: var(--space-3);
-}
-.transfer-radar strong {
-    font-size: var(--text-xl);
-    color: var(--color-primary);
-}
-.transfer-radar small {
-    width: 100%;
-}
-.transfer-comparison {
+
+.transfer-verdict {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+    padding: var(--space-4);
     background: var(--color-primary-subtle);
     border-radius: var(--radius-lg);
-    padding: var(--space-3);
 }
-.transfer-comparison div {
-    display: grid;
-    gap: var(--space-1);
-    text-align: center;
+.transfer-verdict strong {
+    font-size: var(--text-xl);
+    line-height: 1.2;
 }
-.transfer-comparison div + div {
-    border-left: 1px solid var(--color-border);
+.transfer-verdict .transfer-row {
+    border-top: 1px solid var(--color-border);
+    padding-top: var(--space-3);
+    margin-top: var(--space-1);
+    flex-wrap: wrap;
 }
-.transfer-comparison strong {
-    font-size: var(--text-base);
+.transfer-verdict b {
+    white-space: nowrap;
+}
+
+.transfer-choose {
+    background: var(--color-primary);
+    color: var(--color-primary-contrast);
+    min-height: var(--size-touch);
+    border-radius: var(--radius-lg);
+    font-weight: var(--font-medium);
 }

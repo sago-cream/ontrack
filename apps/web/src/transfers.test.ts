@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import { storyTrains } from './fixtures/storyFixtures';
-import { planTrips } from './transfers';
+import { storySchedule, storyTrains } from './fixtures/storyFixtures';
+import { compareTrips, groupCalls, planTrips } from './transfers';
 
 const first = {
     ...storyTrains[0],
@@ -68,5 +68,70 @@ test('respects time, minimum, ticket type and direct competition', () => {
             true,
             5
         )
+    ).toHaveLength(0);
+});
+
+test('finds the fastest common stop and compares against a later direct express', () => {
+    const groups = groupCalls({
+        ...storySchedule,
+        connections: {
+            first: [
+                {
+                    trainNo: '1',
+                    trainType: '區間',
+                    direction: 0,
+                    anchor: '08:00',
+                    calls: [
+                        ['a', '08:15'],
+                        ['b', '08:30'],
+                    ],
+                },
+            ],
+            second: [
+                {
+                    trainNo: '2',
+                    trainType: '自強',
+                    direction: 0,
+                    anchor: '09:00',
+                    calls: [['a', '08:25']],
+                },
+                {
+                    trainNo: '3',
+                    trainType: '自強',
+                    direction: 0,
+                    anchor: '08:55',
+                    calls: [['b', '08:35']],
+                },
+            ],
+        },
+    });
+    const express = {
+        ...first,
+        trainNo: '5',
+        departureTime: '08:20',
+        arrivalTime: '09:00',
+    };
+    const local = { ...first, arrivalTime: '09:30' };
+    const result = compareTrips(
+        [local, express],
+        groups,
+        '08:00',
+        'now',
+        false,
+        5
+    );
+    expect(result.baseline.first).toBe(express);
+    expect(result.alternatives.map((t) => t.via)).toEqual(['b']);
+    expect(result.gains(result.alternatives[0])).toBe(5);
+    expect(
+        compareTrips([local, express], groups, '08:00', 'now', false, 10)
+            .alternatives
+    ).toHaveLength(0);
+    expect(
+        compareTrips([], groups, '08:00', 'now', false, 10).alternatives[0].via
+    ).toBe('a');
+    expect(
+        compareTrips([express], groups, '09:00', 'arrival', false, 5)
+            .alternatives
     ).toHaveLength(0);
 });

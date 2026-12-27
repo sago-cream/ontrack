@@ -142,6 +142,8 @@ export function TrainBoardingPanel({
                         stations.length > 2 && (
                             <TransferPlanner
                                 key={originId + ':' + destId + ':' + date}
+                                onDirect={onSelectTrain}
+                                selected={activeTrain}
                                 stations={stations}
                                 originId={originId}
                                 destId={destId}

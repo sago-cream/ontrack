@@ -28,7 +28,15 @@ export interface TrainInfo {
     suspendedStations?: string[];
 }
 
+export interface ConnectionTrain extends Pick<
+    TrainInfo,
+    'trainNo' | 'trainType' | 'direction' | 'delay'
+> {
+    anchor: string;
+    calls: [string, string][];
+}
 export interface ScheduleResponse {
+    connections?: { first: ConnectionTrain[]; second: ConnectionTrain[] };
     date: string;
     origin: Station;
     destination: Station;

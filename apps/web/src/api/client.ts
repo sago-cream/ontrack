@@ -225,7 +225,7 @@ export const api = {
         origin: string,
         dest: string,
         date?: string,
-        options: { refreshLive?: boolean } = {}
+        options: { refreshLive?: boolean; connections?: boolean } = {}
     ) => {
         if (isShowcaseMode()) {
             return withServiceScenario(
@@ -236,6 +236,7 @@ export const api = {
 
         const params = new URLSearchParams({ origin, dest });
         if (date) params.append('date', date);
+        if (options.connections) params.append('connections', '1');
         if (options.refreshLive) params.append('refreshLive', '1');
 
         return fetchJson<ScheduleResponse>(

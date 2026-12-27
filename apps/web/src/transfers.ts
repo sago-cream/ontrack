@@ -1,8 +1,8 @@
 import type { TimeMode } from './components/TimeSelector';
 import { canBoardTrain, supportsElectronicTicket } from './trainEligibility';
-import type { Station, TrainInfo } from './types';
+import type { ScheduleResponse, Station, TrainInfo } from './types';
 
-export function suggestVia(
+export function fallbackHubs(
     origin: Station,
     dest: Station,
     stations: Station[]
@@ -19,11 +19,10 @@ export function suggestVia(
             b = distance(s, dest);
         return a + b + 0.25 * Math.abs(a - b);
     }
-    return (
-        stations
-            .filter((s) => hubs.test(s.name.replace('台', '臺')))
-            .sort((a, b) => cost(a) - cost(b))[0] ?? stations[0]
-    );
+    return stations
+        .filter((s) => hubs.test(s.name.replace('台', '臺')))
+        .sort((a, b) => cost(a) - cost(b))
+        .slice(0, 3);
 }
 
 export function minutes(time: string) {
@@ -36,6 +35,7 @@ export function clock(n: number) {
         .join(':');
 }
 export interface Trip {
+    via?: string;
     first: TrainInfo;
     second?: TrainInfo;
     start: number;
@@ -101,4 +101,97 @@ export function planTrips(
                 ? b.start - a.start || a.end - b.end
                 : a.end - b.end || b.start - a.start
         );
+}
+
+export interface Interchange {
+    id: string;
+    first: TrainInfo[];
+    second: TrainInfo[];
+}
+export function groupCalls(schedule: ScheduleResponse) {
+    const groups = new Map<string, Interchange>();
+    for (const side of ['first', 'second'] as const) {
+        for (const { anchor, calls, ...train } of schedule.connections?.[
+            side
+        ] ?? []) {
+            for (const [id, time] of calls) {
+                const group: Interchange = groups.get(id) ?? {
+                    id,
+                    first: [],
+                    second: [],
+                };
+                groups.set(id, group);
+                const first = side === 'first';
+                group[side].push({
+                    ...train,
+                    status:
+                        train.delay == null
+                            ? 'unknown'
+                            : train.delay > 0
+                              ? 'delayed'
+                              : 'on-time',
+                    originStation: first ? schedule.origin.name : id,
+                    destinationStation: first ? id : schedule.destination.name,
+                    departureTime: first ? anchor : time,
+                    arrivalTime: first ? time : anchor,
+                });
+            }
+        }
+    }
+    return [...groups.values()];
+}
+
+export function compareTrips(
+    direct: TrainInfo[],
+    groups: Interchange[],
+    time: string,
+    mode: TimeMode,
+    ticketOnly: boolean,
+    minimum: number
+) {
+    const latest = mode === 'arrival' || mode === 'lastTrain';
+    const baseline = planTrips(
+        direct,
+        [],
+        [],
+        time,
+        mode,
+        ticketOnly,
+        minimum
+    )[0];
+    const gains = (trip: Trip) =>
+        !baseline
+            ? 0
+            : latest
+              ? trip.start - baseline.start
+              : baseline.end - trip.end;
+    const candidates: Trip[] = [];
+    for (const group of groups) {
+        const options = planTrips(
+            [],
+            group.first,
+            group.second,
+            time,
+            mode,
+            ticketOnly,
+            minimum
+        );
+        for (const trip of options) {
+            if (baseline && gains(trip) <= 0) break;
+            candidates.push({ ...trip, via: group.id });
+        }
+    }
+    candidates.sort(
+        (a, b) =>
+            (latest
+                ? b.start - a.start || a.end - b.end
+                : a.end - b.end || b.start - a.start) || b.wait - a.wait
+    );
+    const unique = new Map<string, Trip>();
+    for (const trip of candidates) {
+        const key = trip.first.trainNo + '-' + trip.second?.trainNo;
+        if (!unique.has(key)) unique.set(key, trip);
+        if (unique.size === 3) break;
+    }
+    return { baseline, alternatives: [...unique.values()], latest, gains };
 }
