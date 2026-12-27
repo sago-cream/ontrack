@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { api, getUserSafeErrorMessage, transferScenario } from '../api/client';
+import { api, getUserSafeErrorMessage } from '../api/client';
 import { loadConnections, type Connections } from '../api/connections';
 import { useI18n } from '../i18n/useI18n';
 import {
@@ -18,6 +18,7 @@ import { rankedTrains } from '../transfers';
 import type { Station, TrainInfo } from '../types';
 import type { TimeMode } from './TimeSelector';
 import { TrainListSkeleton } from './TrainListSkeleton';
+import { TransferFare } from './TransferFare';
 import { TransferFilter, type TransferFilterProps } from './TransferFilter';
 
 import './TrainList.css';
@@ -228,7 +229,7 @@ interface TrainListProps extends TransferFilterProps {
 export function TrainList({
     stations,
     transferMinutes,
-    onTransferMinutes,
+    onIncludeTransfers,
     widgetMessageTemplate = '',
     widgetAppearance = 'light',
     widgetOrigin = '',
@@ -479,7 +480,7 @@ export function TrainList({
             {showHeading && (
                 <TransferFilter
                     transferMinutes={transferMinutes}
-                    onTransferMinutes={onTransferMinutes}
+                    onIncludeTransfers={onIncludeTransfers}
                 />
             )}
             {include && !loading && !error && (
@@ -506,11 +507,7 @@ export function TrainList({
                               connections.groups
                                   .map((g) => stationName(g.id))
                                   .join('、')
-                            : transferScenario() === 'delay'
-                              ? language === 'en'
-                                  ? ' · 1100 delayed 4 min'
-                                  : ' · 1100 次誤點 4 分，板橋只剩 3 分換車'
-                              : ''}
+                            : ''}
                 </small>
             )}
             {error ? (
@@ -541,21 +538,16 @@ export function TrainList({
                                 ? `${change.via} · ${change.wait}m`
                                 : `${change.via} ${change.wait} 分`
                             : '';
-                        const later =
-                            timeMode === 'arrival' || timeMode === 'lastTrain';
-                        const gain = change?.gain
+                        const off = change
                             ? en
-                                ? (later ? 'Leave ' : 'Arrive ') +
-                                  change.gain +
-                                  'm ' +
-                                  (later ? 'later' : 'earlier')
-                                : (later ? '晚 ' : '早 ') +
-                                  change.gain +
-                                  ' 分' +
-                                  (later ? '出發' : '抵達')
-                            : en
-                              ? '1 change'
-                              : '轉乘一次';
+                                ? 'Get off ' + change.reach
+                                : change.reach + ' 下車'
+                            : '';
+                        const board = change
+                            ? en
+                                ? 'Board ' + change.leave
+                                : change.leave + ' 上車'
+                            : '';
                         const cancelled = isJourneyCancelled(trainData);
                         const isSelected =
                             !cancelled && trainData.trainNo === selectedTrainNo;
@@ -611,24 +603,14 @@ export function TrainList({
                             <button
                                 key={trainData.trainNo}
                                 type='button'
-                                className={`card-panel clickable-item train-card ${isSelected ? 'selected' : ''} ${cancelled ? 'train-card-cancelled' : ''}`}
+                                className={`card-panel clickable-item train-card ${change ? 'transfer-card' : ''} ${isSelected ? 'selected' : ''} ${cancelled ? 'train-card-cancelled' : ''}`}
                                 disabled={cancelled}
                                 onClick={() => {
                                     selectionFeedback();
                                     onSelect(trainData);
                                 }}
                                 aria-pressed={isSelected}
-                                aria-label={
-                                    change
-                                        ? [
-                                              route,
-                                              train.departureTime,
-                                              train.arrivalTime,
-                                              wait,
-                                              gain,
-                                          ].join(', ')
-                                        : trainLabel
-                                }
+                                aria-label={change ? undefined : trainLabel}
                             >
                                 <div className='train-card-times'>
                                     <span
@@ -695,9 +677,12 @@ export function TrainList({
                                 </div>
                                 <span className='train-card-price'>
                                     {change ? (
-                                        <span className='transfer-gain'>
-                                            {gain}
-                                        </span>
+                                        <TransferFare
+                                            change={change}
+                                            origin={originId}
+                                            destination={destId}
+                                            date={date}
+                                        />
                                     ) : (
                                         price
                                     )}
@@ -721,6 +706,13 @@ export function TrainList({
                                 <span className='train-card-route'>
                                     {change ? wait : tripLine}
                                 </span>
+                                {change && (
+                                    <span className='transfer-steps'>
+                                        <span>{off}</span>
+                                        <span aria-hidden='true'>→</span>
+                                        <span>{board}</span>
+                                    </span>
+                                )}
                             </button>
                         );
                     })}

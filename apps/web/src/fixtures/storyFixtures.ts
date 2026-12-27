@@ -186,6 +186,7 @@ export function storyTransferLeg(
             departureTime,
             arrivalTime,
             trainType: leg === 'first' ? '區間' : '自強',
+            price: leg === 'first' ? 20 : 470,
         })),
     };
 }
@@ -224,7 +225,7 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                     direction: 1,
                     anchor: '09:45',
                     delay,
-                    calls: [['1020', '09:55']],
+                    calls: [['1020', '09:55', 20]],
                 },
                 {
                     trainNo: '1135',
@@ -232,7 +233,7 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                     direction: 1,
                     anchor: '09:50',
                     delay: 0,
-                    calls: [['1210', '10:48']],
+                    calls: [['1210', '10:48', 152]],
                 },
             ],
             second: [
@@ -242,7 +243,7 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                     direction: 1,
                     anchor: '11:45',
                     delay: 0,
-                    calls: [['1020', '10:02']],
+                    calls: [['1020', '10:02', 470]],
                 },
                 {
                     trainNo: '137',
@@ -250,7 +251,7 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                     direction: 1,
                     anchor: '11:56',
                     delay: 0,
-                    calls: [['1210', '11:03']],
+                    calls: [['1210', '11:03', 258]],
                 },
             ],
         },

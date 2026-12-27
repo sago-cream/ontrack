@@ -5,7 +5,13 @@ import {
     storyTrains,
     transferMock,
 } from './fixtures/storyFixtures';
-import { compareTrips, groupCalls, planTrips, rankedTrains } from './transfers';
+import {
+    compareTrips,
+    groupCalls,
+    planTrips,
+    rankedTrains,
+    totalFare,
+} from './transfers';
 
 const first = {
     ...storyTrains[0],
@@ -158,9 +164,16 @@ test('mixed recommendations respond to delay, buffer and direct express', () => 
         '11:56',
         '12:04',
     ]);
-    expect(results('fast')[0].transfer?.gain).toBe(19);
+    expect(results('fast')[0].price).toBe(490);
     expect(results('delay')[0].transfer?.via).toBe('1210');
     expect(results('fast', 10)[0].transfer?.via).toBe('1210');
     expect(results('direct')[0].trainNo).toBe('131');
     expect(results('direct').every((t) => !t.transfer)).toBe(true);
+});
+
+test('a transfer fare requires both legs', () => {
+    expect(totalFare(22, 480)).toBe(502);
+    expect(totalFare(null, 480)).toBeNull();
+    expect(totalFare(22, undefined)).toBeNull();
+    expect(totalFare(0, 480)).toBe(480);
 });

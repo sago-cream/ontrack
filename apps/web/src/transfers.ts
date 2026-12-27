@@ -2,6 +2,8 @@ import type { TimeMode } from './components/TimeSelector';
 import { canBoardTrain, supportsElectronicTicket } from './trainEligibility';
 import type { ScheduleResponse, Station, TrainInfo } from './types';
 
+export const minimumWaitOptions = [5, 10, 15, 20, 30, 45, 60];
+
 export function fallbackHubs(
     origin: Station,
     dest: Station,
@@ -114,7 +116,7 @@ export function groupCalls(schedule: ScheduleResponse) {
         for (const { anchor, calls, ...train } of schedule.connections?.[
             side
         ] ?? []) {
-            for (const [id, time] of calls) {
+            for (const [id, time, price] of calls) {
                 const group: Interchange = groups.get(id) ?? {
                     id,
                     first: [],
@@ -124,6 +126,7 @@ export function groupCalls(schedule: ScheduleResponse) {
                 const first = side === 'first';
                 group[side].push({
                     ...train,
+                    price,
                     status:
                         train.delay == null
                             ? 'unknown'
@@ -195,6 +198,10 @@ export function compareTrips(
     };
 }
 
+export function totalFare(first?: number | null, second?: number | null) {
+    return first == null || second == null ? null : first + second;
+}
+
 export function rankedTrains(
     direct: TrainInfo[],
     groups: Interchange[],
@@ -204,7 +211,7 @@ export function rankedTrains(
     minimum: number,
     stationName: (id: string) => string
 ): TrainInfo[] {
-    const { directs, alternatives, gains } = compareTrips(
+    const { directs, alternatives } = compareTrips(
         direct,
         groups,
         time,
@@ -224,6 +231,7 @@ export function rankedTrains(
             departureTime: clock(start),
             arrivalTime: clock(end),
             status: 'unknown',
+            price: totalFare(first.price, second.price),
             transfer: {
                 first,
                 second,
@@ -231,7 +239,7 @@ export function rankedTrains(
                 wait,
                 reach: clock(reach),
                 leave: clock(reach + wait),
-                gain: gains(trip),
+                viaId: via,
             },
         };
     });

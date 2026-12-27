@@ -34,6 +34,7 @@ import {
     shareMessageToken,
     type ShareMessageToken,
 } from '../shareMessage';
+import { minimumWaitOptions } from '../transfers';
 
 import './SettingsSheet.css';
 
@@ -58,6 +59,8 @@ interface SettingsSheetProps {
     onClose: () => void;
     appearanceMode: AppearanceMode;
     onAppearanceModeChange: (mode: AppearanceMode) => void;
+    minimumWait: number;
+    onMinimumWaitChange: (minutes: number) => void;
     electronicTicketOnly: boolean;
     onElectronicTicketOnlyChange: (enabled: boolean) => void;
     messageTemplate: string;
@@ -93,6 +96,8 @@ export function SettingsSheet({
     onClose,
     appearanceMode,
     onAppearanceModeChange,
+    minimumWait,
+    onMinimumWaitChange,
     electronicTicketOnly,
     onElectronicTicketOnlyChange,
     messageTemplate,
@@ -339,6 +344,29 @@ export function SettingsSheet({
                                 isEnabled={electronicTicketOnly}
                                 onChange={onElectronicTicketOnlyChange}
                             />
+                            <label className='settings-toggle'>
+                                {language === 'en'
+                                    ? 'Minimum transfer time'
+                                    : '最短換車時間'}
+                                <select
+                                    className='settings-wait'
+                                    value={minimumWait}
+                                    onChange={(e) =>
+                                        onMinimumWaitChange(
+                                            Number(e.target.value)
+                                        )
+                                    }
+                                >
+                                    {minimumWaitOptions.map((m) => (
+                                        <option key={m} value={m}>
+                                            {m}
+                                            {language === 'en'
+                                                ? ' min'
+                                                : ' 分鐘'}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
                         </SettingsOptionGroup>
 
                         <div className='settings-divider' />

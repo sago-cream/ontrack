@@ -6,11 +6,11 @@ import './TransferFilter.css';
 
 export interface TransferFilterProps {
     transferMinutes: number;
-    onTransferMinutes: (value: number) => void;
+    onIncludeTransfers: (enabled: boolean) => void;
 }
 export function TransferFilter({
     transferMinutes,
-    onTransferMinutes,
+    onIncludeTransfers,
 }: TransferFilterProps) {
     const { language, t } = useI18n();
     const en = language === 'en';
@@ -22,7 +22,7 @@ export function TransferFilter({
                     className='transfer-mocks'
                     aria-label={en ? 'Mock scenarios' : '模擬情境'}
                 >
-                    <small>{en ? 'Demo' : '模擬'}</small>
+                    <small>MOCK</small>
                     {transferScenarios.map((key, i) => (
                         <a
                             key={key}
@@ -36,6 +36,14 @@ export function TransferFilter({
                             }
                         </a>
                     ))}
+                    <small className='mock-caption'>
+                        {en ? 'Sample times and fares' : '模擬班次與票價'}
+                        {mock === 'delay'
+                            ? en
+                                ? ' · Train 1100 delayed 4 min'
+                                : ' · 1100 次誤點 4 分鐘'
+                            : ''}
+                    </small>
                 </nav>
             )}
             <div className='transfer-filter'>
@@ -46,32 +54,13 @@ export function TransferFilter({
                             : '選擇行程'
                         : t('app.selectTrain')}
                 </h2>
-                {transferMinutes > 0 && (
-                    <select
-                        aria-label={
-                            en ? 'Minimum transfer time' : '最短換車時間'
-                        }
-                        value={transferMinutes}
-                        onChange={(e) =>
-                            onTransferMinutes(Number(e.target.value))
-                        }
-                    >
-                        {[5, 10, 15, 20, 30, 45, 60].map((m) => (
-                            <option key={m} value={m}>
-                                {en ? '≥ ' + m + ' min' : '至少 ' + m + ' 分'}
-                            </option>
-                        ))}
-                    </select>
-                )}
                 <label>
                     {en ? 'Include transfers' : '包含轉乘'}
                     <input
                         type='checkbox'
                         role='switch'
                         checked={transferMinutes > 0}
-                        onChange={(e) =>
-                            onTransferMinutes(e.target.checked ? 5 : 0)
-                        }
+                        onChange={(e) => onIncludeTransfers(e.target.checked)}
                     />
                 </label>
             </div>

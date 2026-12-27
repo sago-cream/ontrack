@@ -14,7 +14,7 @@ export interface TrainInfo {
         reach: string;
         leave: string;
         wait: number;
-        gain: number;
+        viaId: string;
     };
     trainNo: string;
     trainType: string;
@@ -42,7 +42,7 @@ export interface ConnectionTrain extends Pick<
     'trainNo' | 'trainType' | 'direction' | 'delay'
 > {
     anchor: string;
-    calls: [string, string][];
+    calls: [string, string, number?][];
 }
 export interface ScheduleResponse {
     connections?: { first: ConnectionTrain[]; second: ConnectionTrain[] };

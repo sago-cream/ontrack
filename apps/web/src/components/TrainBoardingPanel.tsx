@@ -15,7 +15,7 @@ import './TrainBoardingPanel.css';
 
 interface TrainBoardingPanelProps {
     transferMinutes: number;
-    onTransferMinutes: (minutes: number) => void;
+    onIncludeTransfers: (enabled: boolean) => void;
     stations: Station[];
     appearanceMode: AppearanceMode;
     canLoadSchedule: boolean;
@@ -42,7 +42,7 @@ function getAdjustedArrivalTime(train: TrainInfo) {
 
 export function TrainBoardingPanel({
     transferMinutes,
-    onTransferMinutes,
+    onIncludeTransfers,
     stations,
     appearanceMode,
     canLoadSchedule,
@@ -186,7 +186,7 @@ export function TrainBoardingPanel({
                         key={`${originId}-${destId}-${date}-${Boolean(transferMinutes)}`}
                         stations={stations}
                         transferMinutes={transferMinutes}
-                        onTransferMinutes={onTransferMinutes}
+                        onIncludeTransfers={onIncludeTransfers}
                         originId={originId}
                         destId={destId}
                         date={date}

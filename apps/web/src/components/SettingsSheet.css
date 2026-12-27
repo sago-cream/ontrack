@@ -414,3 +414,11 @@
     grid-column: 2;
     grid-row: 1 / span 2;
 }
+.settings-wait {
+    font: inherit;
+    color: var(--color-primary);
+    border: none;
+    background: transparent;
+    min-height: var(--size-touch);
+    cursor: pointer;
+}

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw, RotateCw, Settings } from 'lucide-react';
 
+import { minimumWaitOptions } from './transfers';
+
 import './App.css';
 import './native/parity.css';
 
@@ -53,6 +55,7 @@ const EMPTY_TIME_SELECTION: TimeSelection = {
 };
 const NATIVE_SPLASH_HIDE_FALLBACK_MS = 240;
 const SHARE_MESSAGE_FORMAT_KEY = 'ontrack_share_message_format';
+const INCLUDE_KEY = 'ontrack_include_transfers';
 const TRANSFER_KEY = 'ontrack_transfer_minutes';
 const ELECTRONIC_TICKET_ONLY_KEY = 'ontrack_electronic_ticket_only';
 const APPEARANCE_MODE_KEY = 'ontrack_appearance';
@@ -148,11 +151,19 @@ function App() {
     const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(
         getStoredAppearanceMode
     );
-    const [transferMinutes, setTransferMinutes] = useState(() => {
+    const [minimumWait, setMinimumWait] = useState(() => {
         if (transferScenario()) return 5;
         const stored = Number(window.localStorage.getItem(TRANSFER_KEY));
-        return [5, 10, 15, 20, 30, 45, 60].includes(stored) ? stored : 0;
+        return minimumWaitOptions.includes(stored) ? stored : 5;
     });
+    const [includeTransfers, setIncludeTransfers] = useState(() => {
+        if (transferScenario()) return true;
+        const saved = window.localStorage.getItem(INCLUDE_KEY);
+        return saved === null
+            ? Number(window.localStorage.getItem(TRANSFER_KEY)) > 0
+            : saved === 'true';
+    });
+    const transferMinutes = includeTransfers ? minimumWait : 0;
     const [electronicTicketOnly, setElectronicTicketOnly] = useState(false);
     const [shareMessageTemplate, setShareMessageTemplate] = useState(
         getDefaultShareMessageTemplate('zh-TW')
@@ -404,6 +415,20 @@ function App() {
     return (
         <>
             <SettingsSheet
+                minimumWait={minimumWait}
+                onMinimumWaitChange={(value) => {
+                    setMinimumWait(value);
+                    if (!isShowcaseMode()) {
+                        window.localStorage.setItem(
+                            INCLUDE_KEY,
+                            String(includeTransfers)
+                        );
+                        window.localStorage.setItem(
+                            TRANSFER_KEY,
+                            String(value)
+                        );
+                    }
+                }}
                 isOpen={isSettingsOpen}
                 onClose={() => setIsSettingsOpen(false)}
                 appearanceMode={appearanceMode}
@@ -480,11 +505,11 @@ function App() {
 
                     <TrainBoardingPanel
                         transferMinutes={transferMinutes}
-                        onTransferMinutes={(value) => {
-                            setTransferMinutes(value);
+                        onIncludeTransfers={(value) => {
+                            setIncludeTransfers(value);
                             if (!isShowcaseMode())
                                 window.localStorage.setItem(
-                                    TRANSFER_KEY,
+                                    INCLUDE_KEY,
                                     String(value)
                                 );
                         }}
