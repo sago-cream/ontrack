@@ -43,16 +43,12 @@ export function TransferTimeline({
             end = times[i * 2 + 1];
         const ride = (minutes(end) - minutes(start) + 1440) % 1440;
         const terminus = train.terminusId && stationName(train.terminusId);
-        const alight =
-            i === 0 ? (en ? 'Get off' : '下車') : en ? 'Arrive' : '抵達';
         const durationText = ride + (en ? ' min' : ' 分');
         return (
             <div className='timeline-leg'>
                 <div className='timeline-event'>
                     <b>{start}</b>
-                    <span>
-                        {stations[i]} <small>{en ? 'Board' : '上車'}</small>
-                    </span>
+                    <span>{stations[i]}</span>
                 </div>
                 <div className='timeline-service'>
                     {identifiers[i]}
@@ -69,23 +65,21 @@ export function TransferTimeline({
                             {durationText} · {stops.length}
                             {en
                                 ? stops.length === 1
-                                    ? ' intermediate stop'
-                                    : ' intermediate stops'
-                                : ' 個中途站'}
+                                    ? ' stop'
+                                    : ' stops'
+                                : ' 站'}
                         </summary>
                         <p>{stops.map(stationName).join(' → ')}</p>
                     </details>
                 ) : (
                     <div className='timeline-ride'>
                         {durationText}
-                        {stops && (en ? ' · Nonstop' : ' · 中途不停靠')}
+                        {stops && (en ? ' · Nonstop' : ' · 直達')}
                     </div>
                 )}
                 <div className='timeline-event'>
                     <b>{end}</b>
-                    <span>
-                        {stations[i + 1]} <small>{alight}</small>
-                    </span>
+                    <span>{stations[i + 1]}</span>
                 </div>
             </div>
         );
@@ -99,16 +93,14 @@ export function TransferTimeline({
             {leg(0)}
             <div className='timeline-wait'>
                 <strong>
-                    {change.via} {en ? 'change' : '換車'} · {change.wait}
-                    {en ? ' min' : ' 分鐘'}
+                    {en ? 'Change trains · ' : '換車 '}
+                    {change.wait}
+                    {en ? ' min' : ' 分'}
                 </strong>
             </div>
             {leg(1)}
             <footer>
-                <span>
-                    {en ? 'Total ' : '全程 '}
-                    {duration}
-                </span>
+                <span>{duration}</span>
                 <b>{fare}</b>
             </footer>
         </article>

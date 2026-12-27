@@ -24,7 +24,6 @@
 }
 .timeline-service,
 .timeline-trip footer,
-.timeline-trip small,
 .timeline-trip details {
     color: var(--color-text-dim);
     font-size: var(--text-xs);

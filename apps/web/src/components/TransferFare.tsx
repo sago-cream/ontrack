@@ -71,11 +71,10 @@ export function TransferFare({
             : null;
     const value = mixed ?? totalFare(legs?.[0].price, legs?.[1].price);
     if (value === null) return <>{en ? 'No fare data' : '票價未提供'}</>;
-    const kind =
-        mixed != null ? (en ? 'Mixed' : '異級') : en ? 'Split' : '分票';
     return (
         <span>
-            {kind} NT${value.toLocaleString('en-US')}
+            {mixed == null && (en ? '2 tickets · ' : '分段購票 ')}NT$
+            {value.toLocaleString('en-US')}
         </span>
     );
 }
