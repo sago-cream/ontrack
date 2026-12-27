@@ -4,6 +4,7 @@ import {
     ensureRouteTimetable,
     ensureTimetable,
     getCachedRouteTimetable,
+    getTaipeiDate,
     refreshDailySnapshots,
     refreshTimetable,
     routeTimetableKey,
@@ -32,14 +33,17 @@ function row(key: string, data: TDXFullTimetable[], fetchedAt: string) {
     return {
         key,
         data: JSON.stringify(data),
-        last_modified: null,
+        last_modified: null as string | null,
         fetched_at: fetchedAt,
         storage_kind: 'inline',
         chunk_count: 0,
     };
 }
 
-function database(initialRows: ReturnType<typeof row>[]) {
+function database(
+    initialRows: ReturnType<typeof row>[],
+    beforePrewarm?: () => Promise<void>
+) {
     const rows = new Map(initialRows.map((value) => [value.key, value]));
     const reads: string[] = [];
     let writes = 0;
@@ -54,8 +58,12 @@ function database(initialRows: ReturnType<typeof row>[]) {
                             if (!query.includes('from route_interest')) {
                                 throw new Error(query);
                             }
+                            await beforePrewarm?.();
                             return {
-                                results: [{ origin: '1210', dest: '1000' }],
+                                results: [
+                                    { origin: '1210', dest: '1000' },
+                                    { origin: '1000', dest: '1210' },
+                                ],
                             };
                         },
                         async first() {
@@ -73,6 +81,7 @@ function database(initialRows: ReturnType<typeof row>[]) {
                     rows.set(String(args[0]), {
                         ...row(String(args[0]), [], String(args[3])),
                         data: String(args[1]),
+                        last_modified: args[2] as string | null,
                     });
                 }
             }
@@ -193,7 +202,7 @@ test('reuses a populated national snapshot without an upstream call', async () =
     }
 });
 
-test('prewarms each date from the persisted daily data and timestamp without rereading it', async () => {
+test('prewarms multiple routes with one persisted timetable read per date', async () => {
     const db = database([]);
     const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
         if (String(url).includes('/Station?')) return Response.json([]);
@@ -217,8 +226,8 @@ test('prewarms each date from the persisted daily data and timestamp without rer
         );
         expect(daily).toHaveLength(2);
         expect(
-            db.reads.filter((key) => key.startsWith('daily-timetable:'))
-        ).toEqual([]);
+            db.reads.filter((key) => key.startsWith('daily-timetable:')).sort()
+        ).toEqual(daily.map(({ key }) => key).sort());
         for (const source of daily) {
             const date = source.key.split(':')[1];
             const route = db.rows.get(routeTimetableKey(date, '1210', '1000'))!;
@@ -231,4 +240,104 @@ test('prewarms each date from the persisted daily data and timestamp without rer
         clock.mockRestore();
         fetch.mockRestore();
     }
+});
+
+for (const offset of [0, -100]) {
+    test(`prewarm and later requests track the last committed timetable (clock delta ${offset} ms)`, async () => {
+        let number = '1';
+        const fetch = spyOn(globalThis, 'fetch').mockImplementation(
+            async (url) =>
+                String(url).includes('/Station?')
+                    ? Response.json([])
+                    : Response.json({
+                          TrainTimetables: [
+                              {
+                                  ...train,
+                                  TrainInfo: {
+                                      ...train.TrainInfo,
+                                      TrainNo: number,
+                                  },
+                              },
+                          ],
+                      })
+        );
+        const iso = Date.prototype.toISOString;
+        let tick = Date.now();
+        const clock = spyOn(Date.prototype, 'toISOString').mockImplementation(
+            () => iso.call(new Date(tick))
+        );
+        const db = database([], async () => {
+            number = '2';
+            tick += offset;
+            await refreshTimetable(db.env, day);
+        });
+        const day = getTaipeiDate();
+        const key = routeTimetableKey(day, '1210', '1000');
+        try {
+            await refreshDailySnapshots(db.env);
+            expect(
+                JSON.parse(db.rows.get(key)!.data)[0].TrainInfo.TrainNo
+            ).toBe('2');
+            number = '3';
+            tick += offset;
+            await refreshTimetable(db.env, day);
+            fetch.mockRejectedValue(new Error('offline'));
+            const read = () =>
+                getCachedRouteTimetable(db.env, day, '1210', '1000');
+            expect((await read()).timetables[0].TrainInfo.TrainNo).toBe('3');
+            expect((await read()).cacheStatus).toBe('hit');
+            db.rows.delete(timetableKey(day));
+            expect((await read()).timetables[0].TrainInfo.TrainNo).toBe('3');
+        } finally {
+            clock.mockRestore();
+            fetch.mockRestore();
+        }
+    });
+}
+
+test('retries a chunked timetable replaced between header and chunk reads', async () => {
+    let first = true;
+    const db = {
+        prepare(query: string) {
+            return {
+                bind(...args: unknown[]) {
+                    return {
+                        async first() {
+                            if (args[0] === routeKey) return null;
+                            const source = row(
+                                dailyKey,
+                                [train],
+                                '2026-11-23T19:50:00.000Z'
+                            );
+                            if (!first)
+                                return { ...source, last_modified: 'new' };
+                            if (query.includes('storage_kind')) first = false;
+                            return {
+                                ...source,
+                                storage_kind: 'chunked',
+                                chunk_count: 2,
+                                last_modified: 'old',
+                            };
+                        },
+                        async all() {
+                            expect(query).toContain('tdx_snapshot_chunks');
+                            expect(args).toContain('old');
+                            return { results: [] };
+                        },
+                    };
+                },
+            };
+        },
+        async batch() {},
+    };
+    expect(
+        (
+            await getCachedRouteTimetable(
+                { DB: db } as unknown as Env,
+                date,
+                '1210',
+                '1000'
+            )
+        ).timetables[0].TrainInfo.TrainNo
+    ).toBe('1234');
 });
