@@ -1,0 +1,61 @@
+name: App Store listing
+on:
+    workflow_dispatch:
+        inputs:
+            version:
+                description: Exact iOS marketing version
+                required: true
+                type: string
+            mode:
+                description: Check reads Apple. Apply replaces managed screenshots and descriptions in a draft.
+                type: choice
+                required: true
+                default: check
+                options: [check, apply]
+            confirm:
+                description: For apply, enter bundleID@version after reviewing the check
+                type: string
+    pull_request:
+        paths:
+            - 'store/apple/**'
+            - 'assets/screenshots/**'
+            - '.github/workflows/apple-listing.yml'
+permissions:
+    contents: read
+jobs:
+    validate:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '24'
+            - run: node --test store/apple/sync.test.mjs
+            - run: node store/apple/sync.mjs validate
+    listing:
+        needs: validate
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        environment: ${{ inputs.mode == 'apply' && 'Production' || 'app-store' }}
+        concurrency:
+            group: ontrack-release
+            cancel-in-progress: false
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '24'
+            - name: Inspect or sync the specified draft
+              env:
+                  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+                  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+                  ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+                  VERSION: ${{ inputs.version }}
+                  CONFIRM: ${{ inputs.confirm }}
+                  MODE: ${{ inputs.mode }}
+              run: node store/apple/sync.mjs "$MODE"

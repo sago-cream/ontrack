@@ -1,0 +1,21 @@
+{
+    "bundleId": "dev.hsichen.ontrack",
+    "appId": "6784708806",
+    "product": "ontrack.supporter_pack",
+    "locales": {
+        "zh-Hant": {
+            "description": "store/apple/zh-Hant.txt",
+            "screenshots": [
+                "assets/screenshots/0.6.0/store/zh-Hant/iPhone",
+                "assets/screenshots/0.6.0/store/zh-Hant/iPad"
+            ]
+        },
+        "en-US": {
+            "description": "store/apple/en-US.txt",
+            "screenshots": [
+                "assets/screenshots/0.6.0/store/en-US/iPhone",
+                "assets/screenshots/0.6.0/store/en-US/iPad"
+            ]
+        }
+    }
+}
