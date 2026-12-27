@@ -9,4 +9,4 @@ IOS_RELEASE_PROMPT="${IOS_RELEASE_PROMPT:-1}"
 ios_resolve_release_versions
 
 "$SCRIPT_DIR/ios-archive.sh"
-"$SCRIPT_DIR/ios-upload.sh"
+IOS_IPA_PATH="" "$SCRIPT_DIR/ios-upload.sh"
