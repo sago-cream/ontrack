@@ -36,6 +36,8 @@ timeout() {
     shift
     case "$*" in
         'adb shell getprop ro.build.version.sdk') echo "$SDK" ;;
+        'adb shell svc wifi disable') echo wifi-off ;;
+        'adb shell svc data disable') echo data-off ;;
         'adb shell am wait-for-broadcast-barrier --flush-broadcast-loopers')
             echo barrier
             return "$BARRIER_STATUS" ;;
@@ -51,7 +53,7 @@ timeout() {
 
             ready = run('36', '0')
             self.assertEqual(ready.returncode, 0, ready.stderr)
-            self.assertIn('barrier', ready.stdout)
+            self.assertEqual(ready.stdout.splitlines()[:3], ['wifi-off', 'data-off', 'barrier'])
             self.assertLess(ready.stdout.index('barrier'), ready.stdout.index('gradle'))
             stalled = run('36', '124')
             self.assertEqual(stalled.returncode, 124)
@@ -60,6 +62,7 @@ timeout() {
             self.assertEqual(legacy.returncode, 0, legacy.stderr)
             self.assertIn(':app:connectedDebugAndroidTest', legacy.stdout)
             self.assertNotIn('barrier', legacy.stdout)
+            self.assertNotIn('-off', legacy.stdout)
 
     def run_setup(self, **overrides):
         with tempfile.TemporaryDirectory() as directory:
