@@ -66,7 +66,8 @@ android_select_sdk
     --key "$CACHE/testkey.pk8" --cert "$CACHE/testkey.x509.pem" \
     --out "$CACHE/webview-emulator.apk" "$CACHE/webview.apk"
 echo "Installing CI WebView."
-timeout 120s adb install -r "$CACHE/webview-emulator.apk"
+# Stage the APK first so API 24 PackageManager does not wait on the adb stream.
+timeout 120s adb install --no-streaming -r "$CACHE/webview-emulator.apk"
 PROVIDER_RESULT="$(timeout 30s adb shell cmd webviewupdate set-webview-implementation com.android.webview | tr -d '\r')"
 [[ "$PROVIDER_RESULT" == Success ]] || android_die "WebView activation failed: $PROVIDER_RESULT"
 # API 24 has no dumpsys webviewupdate output. Its switch command returns Success
