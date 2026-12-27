@@ -12,6 +12,9 @@ import {
 } from '../src/refresh';
 import type { Env, TDXFullTimetable } from '../src/types';
 
+const stations = [
+    { StationID: '1210', StationName: { Zh_tw: '新竹', En: 'Hsinchu' } },
+];
 const date = '2026-11-24';
 const dailyKey = timetableKey(date);
 const routeKey = routeTimetableKey(date, '1210', '1000');
@@ -205,7 +208,7 @@ test('reuses a populated national snapshot without an upstream call', async () =
 test('prewarms multiple routes with one persisted timetable read per date', async () => {
     const db = database([]);
     const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-        if (String(url).includes('/Station?')) return Response.json([]);
+        if (String(url).includes('/Station?')) return Response.json(stations);
         const TrainNo = String(url).includes('/Today?') ? '1' : '2';
         return Response.json({
             TrainTimetables: [
@@ -248,7 +251,7 @@ for (const offset of [0, -100]) {
         const fetch = spyOn(globalThis, 'fetch').mockImplementation(
             async (url) =>
                 String(url).includes('/Station?')
-                    ? Response.json([])
+                    ? Response.json(stations)
                     : Response.json({
                           TrainTimetables: [
                               {
