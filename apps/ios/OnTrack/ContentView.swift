@@ -2307,7 +2307,6 @@ private struct TrainBoardingPanel: View {
         HStack(spacing: OnTrackTheme.space3) {
             VStack(alignment: .leading, spacing: 0) {
                 boardingSummary
-                    .accessibilityLabel(summaryLabel)
                     .font(OnTrackFont.control)
                     .foregroundStyle(selectedTrain == nil ? OnTrackTheme.dimText : OnTrackTheme.text)
                     .lineLimit(selectedTrain?.transfer == nil ? 1 : nil)
@@ -2316,6 +2315,8 @@ private struct TrainBoardingPanel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(summaryLabel)
 
             ShareLink(item: message ?? "") {
                 Image(systemName: "square.and.arrow.up")
