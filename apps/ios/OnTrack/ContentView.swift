@@ -109,7 +109,6 @@ struct ContentView: View {
     @State private var widgetScheduleFetchedAt: Date?
     @State private var errorMessage: String?
     @State private var stationPicker: StationPickerRole?
-    @State private var originSource: OriginSelectionSource = .manual
     @State private var locatedOriginId = ""
     @State private var destinationSource: DestinationSelectionSource = .cached
     @State private var activeSheet: ActiveSheet?
@@ -717,8 +716,6 @@ struct ContentView: View {
                 StationChoice(stations: loadedStations).defaultOrigin?.id ?? "",
                 source: .manual
             )
-        } else if isManualOriginProtected {
-            originSource = .manual
         }
 
         autoFillDestinationIfNeeded(in: loadedStations)
@@ -792,7 +789,6 @@ struct ContentView: View {
 
         originId = id
         cachedOriginId = id
-        originSource = source
 
         if let selectedAt, source == .manual {
             manualOriginSelectedAt = selectedAt.timeIntervalSince1970
@@ -2907,54 +2903,6 @@ private struct SettingsToggleRow: View {
     }
 }
 
-private struct SettingsOptionButton: View {
-    let title: String
-    var detail: String?
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: OnTrackTheme.space3) {
-                Text(title)
-                    .font(OnTrackFont.control)
-                    .foregroundStyle(isSelected ? OnTrackTheme.primary : OnTrackTheme.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-
-                Spacer()
-
-                if let detail {
-                    Text(detail)
-                        .font(OnTrackFont.control)
-                        .foregroundStyle(OnTrackTheme.dimText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                        .multilineTextAlignment(.trailing)
-                        .layoutPriority(1)
-                }
-
-                Image(systemName: "checkmark")
-                    .font(OnTrackFont.symbol)
-                    .foregroundStyle(OnTrackTheme.primary)
-                    .frame(width: OnTrackTheme.space5)
-                    .opacity(isSelected ? 1 : 0)
-                    .accessibilityHidden(!isSelected)
-            }
-            .padding(.horizontal, OnTrackTheme.space4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: OnTrackTheme.controlHeight)
-            .background(
-                isSelected ? OnTrackTheme.primarySubtle : Color.clear,
-                in: RoundedRectangle(cornerRadius: OnTrackTheme.radiusControl)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: OnTrackTheme.radiusControl))
-        }
-        .buttonStyle(OnTrackPressButtonStyle())
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-}
-
 private struct SettingsNavigationButton: View {
     let title: String
     let detail: String
@@ -3234,19 +3182,6 @@ private struct SettingsLinkRow: View {
     }
 }
 
-private struct IconSquareButton: View {
-    let systemName: String
-    var isLoading = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            IconSquare(systemName: systemName, isLoading: isLoading)
-        }
-        .buttonStyle(OnTrackPressButtonStyle())
-    }
-}
-
 private struct IconPlainButton: View {
     let systemName: String
     var isLoading = false
@@ -3279,40 +3214,6 @@ private struct IconPlainButton: View {
             }
         }
         .buttonStyle(OnTrackPressButtonStyle())
-    }
-}
-
-private struct IconSquare: View {
-    let systemName: String
-    var isLoading = false
-
-    var body: some View {
-        Group {
-            if isLoading {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(OnTrackTheme.dimText)
-            } else {
-                Image(systemName: systemName)
-                    .font(OnTrackFont.icon)
-                    .foregroundStyle(OnTrackTheme.dimText)
-            }
-        }
-            .frame(width: OnTrackTheme.iconButtonSize, height: OnTrackTheme.iconButtonSize)
-            .onTrackPanelSurface(cornerRadius: OnTrackTheme.radiusControl)
-    }
-}
-
-private struct PanelActionIcon: View {
-    let systemName: String
-    let color: Color
-
-    var body: some View {
-        Image(systemName: systemName)
-            .font(OnTrackFont.icon)
-            .foregroundStyle(color)
-            .frame(width: OnTrackTheme.iconButtonSize, height: OnTrackTheme.iconButtonSize)
-            .contentShape(Rectangle())
     }
 }
 
@@ -3457,16 +3358,6 @@ private extension View {
             y: castsShadow ? 4 : 0
         )
     }
-
-    func onTrackCircleSurface() -> some View {
-        background(OnTrackTheme.panel, in: Circle())
-            .overlay {
-                Circle()
-                    .stroke(OnTrackTheme.border, lineWidth: 1)
-            }
-            .shadow(color: OnTrackTheme.surfaceShadow, radius: 8, x: 0, y: 4)
-    }
-
 }
 
 private extension AppAppearanceSetting {
@@ -3658,7 +3549,6 @@ private enum OnTrackTheme {
     }
 
     static let danger = Color(red: 239 / 255, green: 68 / 255, blue: 68 / 255)
-    static let success = Color(red: 34 / 255, green: 197 / 255, blue: 94 / 255)
 
     static var surfaceShadow: Color {
         switch AppAppearanceSetting.current {
