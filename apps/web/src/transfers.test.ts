@@ -164,7 +164,7 @@ test('mixed recommendations respond to delay, buffer and direct express', () => 
         '11:56',
         '12:04',
     ]);
-    expect(results('fast')[0].price).toBe(490);
+    expect(results('fast')[0].price).toBe(502);
     expect(results('delay')[0].transfer?.via).toBe('1210');
     expect(results('fast', 10)[0].transfer?.via).toBe('1210');
     expect(results('direct')[0].trainNo).toBe('131');

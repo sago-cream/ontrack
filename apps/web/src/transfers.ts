@@ -116,7 +116,7 @@ export function groupCalls(schedule: ScheduleResponse) {
         for (const { anchor, calls, ...train } of schedule.connections?.[
             side
         ] ?? []) {
-            for (const [id, time, price] of calls) {
+            for (const [id, time, price, fareKm] of calls) {
                 const group: Interchange = groups.get(id) ?? {
                     id,
                     first: [],
@@ -127,6 +127,7 @@ export function groupCalls(schedule: ScheduleResponse) {
                 group[side].push({
                     ...train,
                     price,
+                    fareKm,
                     status:
                         train.delay == null
                             ? 'unknown'

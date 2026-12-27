@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { api } from '../api/client';
+import { mainLine, mixedPrice } from '../fares';
 import { useI18n } from '../i18n/useI18n';
 import { totalFare } from '../transfers';
 import type { TrainInfo } from '../types';
@@ -13,9 +14,13 @@ async function legFare(
     date: string,
     train: TrainInfo
 ) {
-    if (train.price !== undefined) return train.price;
+    if (train.price !== undefined) return train;
     const schedule = await api.getSchedule(from, to, date);
-    return schedule.trains.find((t) => t.trainNo === train.trainNo)?.price;
+    return {
+        ...train,
+        price: schedule.trains.find((t) => t.trainNo === train.trainNo)?.price,
+        fareKm: schedule.journeyFares?.km,
+    };
 }
 
 // The network timetable contains stop times only. Request fares solely for
@@ -32,7 +37,7 @@ export function TransferFare({
     date: string;
 }) {
     const { language } = useI18n();
-    const [fare, setFare] = useState<number | null | undefined>();
+    const [fare, setFare] = useState<[TrainInfo, TrainInfo] | null>();
     const { first, second, viaId } = change;
     useEffect(() => {
         if (first.price !== undefined && second.price !== undefined) return;
@@ -42,7 +47,7 @@ export function TransferFare({
             legFare(viaId, destination, date, second),
         ])
             .then(([a, b]) => {
-                if (!stale) setFare(totalFare(a, b));
+                if (!stale) setFare([a, b]);
             })
             .catch(() => {
                 if (!stale) setFare(null);
@@ -51,18 +56,26 @@ export function TransferFare({
             stale = true;
         };
     }, [first, second, viaId, origin, destination, date]);
-    const value =
-        first.price !== undefined && second.price !== undefined
-            ? totalFare(first.price, second.price)
-            : fare;
     const en = language === 'en';
-    if (value === undefined) return <>{en ? 'Loading…' : '查票價中'}</>;
+    const legs =
+        first.price !== undefined && second.price !== undefined
+            ? [first, second]
+            : fare;
+    if (legs === undefined) return <>{en ? 'Loading…' : '查票價中'}</>;
+    const mixed =
+        legs &&
+        mainLine(origin, viaId) &&
+        mainLine(viaId, destination) &&
+        legs[0].direction === legs[1].direction
+            ? mixedPrice(legs[0], legs[1])
+            : null;
+    const value = mixed ?? totalFare(legs?.[0].price, legs?.[1].price);
     if (value === null) return <>{en ? 'No fare data' : '票價未提供'}</>;
+    const kind =
+        mixed != null ? (en ? 'Mixed' : '異級') : en ? 'Split' : '分票';
     return (
-        <>
-            <span title={en ? 'Total for both legs' : '兩段票價合計'}>
-                NT${value.toLocaleString('en-US')}
-            </span>
-        </>
+        <span>
+            {kind} NT${value.toLocaleString('en-US')}
+        </span>
     );
 }

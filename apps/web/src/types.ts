@@ -24,6 +24,8 @@ export interface TrainInfo {
     departureTime: string; // HH:mm
     arrivalTime: string; // HH:mm
     tripLine?: number; // 1: Mountain Line, 2: Coast Line
+    through?: boolean;
+    fareKm?: number;
     price?: number | null; // Adult fare in TWD
     delay?: number; // Minutes, 0 = On Time, undefined = Unknown
     status: 'on-time' | 'delayed' | 'cancelled' | 'unknown';
@@ -42,9 +44,15 @@ export interface ConnectionTrain extends Pick<
     'trainNo' | 'trainType' | 'direction' | 'delay'
 > {
     anchor: string;
-    calls: [string, string, number?][];
+    calls: [string, string, number?, number?][];
+}
+export interface JourneyFares {
+    km?: number;
+    local?: number;
+    express?: number;
 }
 export interface ScheduleResponse {
+    journeyFares?: JourneyFares;
     connections?: { first: ConnectionTrain[]; second: ConnectionTrain[] };
     date: string;
     origin: Station;

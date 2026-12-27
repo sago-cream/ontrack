@@ -68,6 +68,7 @@ export const storyTrains: TrainInfo[] = [
 
 export const storySchedule: ScheduleResponse = {
     date: '2026-06-19',
+    journeyFares: { km: 164.6, local: 322, express: 440 },
     origin: storyStations[0],
     destination: storyStations[2],
     trains: storyTrains,
@@ -88,6 +89,7 @@ export const nativeStoryStations: Station[] = [
 ];
 export const nativeStorySchedule: ScheduleResponse = {
     ...storySchedule,
+    journeyFares: { km: 78.1, local: 163, express: 193 },
     origin: nativeStoryStations[0],
     destination: nativeStoryStations[2],
     trains: [
@@ -225,7 +227,7 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                     direction: 1,
                     anchor: '09:45',
                     delay,
-                    calls: [['1020', '09:55', 20]],
+                    calls: [['1020', '09:55', 22, 7.2]],
                 },
                 {
                     trainNo: '1135',
@@ -233,7 +235,7 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                     direction: 1,
                     anchor: '09:50',
                     delay: 0,
-                    calls: [['1210', '10:48', 152]],
+                    calls: [['1210', '10:48', 163, 78.1]],
                 },
             ],
             second: [
@@ -243,7 +245,7 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                     direction: 1,
                     anchor: '11:45',
                     delay: 0,
-                    calls: [['1020', '10:02', 470]],
+                    calls: [['1020', '10:02', 480, 157.4]],
                 },
                 {
                     trainNo: '137',
@@ -251,7 +253,7 @@ export function transferMock(scenario: TransferScenario): ScheduleResponse {
                     direction: 1,
                     anchor: '11:56',
                     delay: 0,
-                    calls: [['1210', '11:03', 258]],
+                    calls: [['1210', '11:03', 278, 86.5]],
                 },
             ],
         },

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, getUserSafeErrorMessage } from '../api/client';
 import { loadConnections, type Connections } from '../api/connections';
+import { cardPrice, mainLine } from '../fares';
 import { useI18n } from '../i18n/useI18n';
 import {
     isAndroid,
@@ -15,7 +16,7 @@ import {
     supportsElectronicTicket,
 } from '../trainEligibility';
 import { rankedTrains } from '../transfers';
-import type { Station, TrainInfo } from '../types';
+import type { JourneyFares, Station, TrainInfo } from '../types';
 import type { TimeMode } from './TimeSelector';
 import { TrainListSkeleton } from './TrainListSkeleton';
 import { TransferFare } from './TransferFare';
@@ -266,6 +267,7 @@ export function TrainList({
 }: TrainListProps) {
     const { t, language } = useI18n();
     const include = transferMinutes > 0;
+    const [fares, setFares] = useState<JourneyFares>({});
     const [connections, setConnections] = useState<Connections>({ groups: [] });
     const [allTrains, setAllTrains] = useState<TrainInfo[]>([]);
     const [loading, setLoading] = useState(true);
@@ -327,6 +329,18 @@ export function TrainList({
                             : undefined;
                     if (requestId !== requestIdRef.current) return;
                     if (include) setConnections(links ?? { groups: [] });
+                    const published = res.journeyFares ?? {};
+                    setFares({
+                        ...published,
+                        local:
+                            published.local ??
+                            res.trains.find(
+                                (t) =>
+                                    t.trainType.includes('區間') &&
+                                    t.price != null
+                            )?.price ??
+                            undefined,
+                    });
                     setAllTrains(res.trains);
                     lastFetchTimeRef.current = Date.now();
 
@@ -410,12 +424,16 @@ export function TrainList({
         return () => window.clearTimeout(refreshTimer);
     }, [fetchSchedule, refreshLiveNonce]);
 
+    const main = mainLine(originId, destId);
     const eligibleTrains = useMemo(
         () =>
             electronicTicketOnly
-                ? allTrains.filter((train) => supportsElectronicTicket(train))
+                ? allTrains.filter(supportsElectronicTicket).map((train) => ({
+                      ...train,
+                      price: cardPrice([train], fares, main),
+                  }))
                 : allTrains,
-        [allTrains, electronicTicketOnly]
+        [allTrains, electronicTicketOnly, fares, main]
     );
     const stationName = useCallback(
         (id: string) => {
@@ -436,7 +454,29 @@ export function TrainList({
             transferMinutes,
             stationName
         );
-        return { displayTrains, recommendedTrain: displayTrains[0] ?? null };
+        const rows = displayTrains.map((train) => {
+            const change = train.transfer;
+            if (!change) return train;
+            if (electronicTicketOnly)
+                return {
+                    ...train,
+                    price: cardPrice(
+                        [change.first, change.second],
+                        fares,
+                        main
+                    ),
+                };
+            if (
+                change.first.trainType.includes('區間') &&
+                change.second.trainType.includes('區間') &&
+                fares.local != null &&
+                main &&
+                change.first.direction === change.second.direction
+            )
+                return { ...train, price: fares.local, through: true };
+            return train;
+        });
+        return { displayTrains: rows, recommendedTrain: rows[0] ?? null };
     }, [
         eligibleTrains,
         connections,
@@ -445,6 +485,8 @@ export function TrainList({
         electronicTicketOnly,
         transferMinutes,
         stationName,
+        fares,
+        main,
     ]);
     // A refresh should never expand a card the rider explicitly closed.
     const clearedFor = useRef<string | null>(null);
@@ -526,15 +568,24 @@ export function TrainList({
                     onIncludeTransfers={onIncludeTransfers}
                 />
             )}
-            {include && !loading && !error && (
+            {(electronicTicketOnly || include) && !loading && !error && (
                 <small className='transfer-note'>
-                    {timeMode === 'arrival' || timeMode === 'lastTrain'
+                    {electronicTicketOnly
                         ? language === 'en'
-                            ? 'Latest departure'
-                            : '最晚出發優先'
+                            ? 'Adult fare card'
+                            : '電子票證普通卡'
                         : language === 'en'
-                          ? 'Earliest arrival'
-                          : '最早抵達優先'}
+                          ? 'Adult ticket'
+                          : '成人票'}
+                    {include && ' · '}
+                    {include &&
+                        (timeMode === 'arrival' || timeMode === 'lastTrain'
+                            ? language === 'en'
+                                ? 'Latest departure'
+                                : '最晚出發優先'
+                            : language === 'en'
+                              ? 'Earliest arrival'
+                              : '最早抵達優先')}
                     {connections.failed
                         ? language === 'en'
                             ? ' · Partial results'
@@ -582,7 +633,26 @@ export function TrainList({
                             trainData.trainType,
                             language
                         );
-                        const price = formatPrice(trainData.price);
+                        const price =
+                            formatPrice(trainData.price) ??
+                            (electronicTicketOnly
+                                ? en
+                                    ? 'Unavailable'
+                                    : '票價未提供'
+                                : null);
+                        const fare =
+                            change &&
+                            !electronicTicketOnly &&
+                            !train.through ? (
+                                <TransferFare
+                                    change={change}
+                                    origin={originId}
+                                    destination={destId}
+                                    date={date}
+                                />
+                            ) : (
+                                price
+                            );
                         const tripLine =
                             trainData.tripLine === 1
                                 ? t('train.mountainLine')
@@ -678,12 +748,7 @@ export function TrainList({
                                             </span>
                                             <small>
                                                 {formatDuration(tripMin)} ·{' '}
-                                                <TransferFare
-                                                    change={change}
-                                                    origin={originId}
-                                                    destination={destId}
-                                                    date={date}
-                                                />
+                                                {fare}
                                             </small>
                                         </div>
                                     </div>
@@ -757,16 +822,7 @@ export function TrainList({
                                             </span>
                                         </div>
                                         <span className='train-card-price'>
-                                            {change ? (
-                                                <TransferFare
-                                                    change={change}
-                                                    origin={originId}
-                                                    destination={destId}
-                                                    date={date}
-                                                />
-                                            ) : (
-                                                price
-                                            )}
+                                            {fare}
                                         </span>
                                         <div className='train-card-info'>
                                             <TrainIdentifier
