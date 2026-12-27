@@ -10,3 +10,11 @@ From this directory on macOS, run `swift render.swift`. Edit the titles and layo
 For each refresh, check the rendered crops against the new UI, especially larger fonts, the bottom preset, localized times and currency. Check PNG dimensions and absence of alpha with `sips -g pixelWidth -g pixelHeight -g hasAlpha store/*/*/*.png`.
 
 The workflow borrows capture and validation ideas from [AppShot](https://github.com/chrisvanbuskirk/appshot) and editable poster templates from [store-screenshots-skill](https://github.com/thearkxd/store-screenshots-skill). Neither is a build dependency. See [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
+
+## Five-screen sequence
+
+The iPhone order is automatic route selection, widgets, transfers, arrival sharing and live delay. The palette uses OnTrack blue (#357DE9), the web primary (#1858B8) and navy (#0F172A). The transfer and share panels use the same 11:56 arrival. For the delay panel, launch with `--mock-data` and select train 102.
+
+The two widget images per locale are SwiftUI renders of TrainWidgetContent and RouteCardsWidgetContent adapted for macOS ImageRenderer with sample snapshots, the light palette and the share symbol in place of the interactive link. The surrounding wallpaper and example chat bubbles are illustrations. These are not captures from a user's Home Screen or conversation. The stored PNG inputs are sufficient to rebuild all posters.
+
+To package only the public images, run `zip -FS -r ../../../build/OnTrack-0.6.0-store.zip store -i '*.png'` from here with the repository build directory present.
