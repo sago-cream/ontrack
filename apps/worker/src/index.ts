@@ -1,6 +1,7 @@
 import { recordRouteInterest } from './d1';
 import {
     getManualLiveRefreshClientBucket,
+    isValidStationId,
     normalizeScheduleDate,
     resolveScheduleStations,
     shouldRefreshLiveBoardForManual,
@@ -275,12 +276,6 @@ function waitUntilLogged(
         task.catch((error) => {
             console.error(`${label} failed:`, error);
         })
-    );
-}
-
-function isValidStationId(id: unknown): id is string {
-    return (
-        typeof id === 'string' && /^[A-Z0-9-]+$/i.test(id) && id.length <= 10
     );
 }
 

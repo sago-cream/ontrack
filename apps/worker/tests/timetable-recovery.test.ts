@@ -2,6 +2,8 @@ import { expect, spyOn, test } from 'bun:test';
 
 import {
     ensureRouteTimetable,
+    ensureStations,
+    refreshStations,
     ensureTimetable,
     getCachedRouteTimetable,
     getTaipeiDate,
@@ -32,7 +34,7 @@ const train: TDXFullTimetable = {
     })),
 };
 
-function row(key: string, data: TDXFullTimetable[], fetchedAt: string) {
+function row(key: string, data: unknown[], fetchedAt: string) {
     return {
         key,
         data: JSON.stringify(data),
@@ -91,6 +93,87 @@ function database(
         },
     } as unknown as D1Database;
     return { env: { DB: db } as Env, rows, reads, writes: () => writes };
+}
+
+test('an empty or unusable station response cannot overwrite the catalog', async () => {
+    const existing = row(
+        'stations',
+        [{ id: '1000', name: '臺北', nameEn: 'Taipei' }],
+        '2026-11-23T19:50:00Z'
+    );
+    const db = database([existing]);
+    const fetch = spyOn(globalThis, 'fetch');
+    try {
+        for (const payload of [
+            {},
+            [],
+            { Stations: [] },
+            [{ StationID: '', StationName: { Zh_tw: '臺北' } }],
+            [null],
+            { Stations: [{ StationID: '1000', StationName: { Zh_tw: '  ' } }] },
+        ]) {
+            fetch.mockResolvedValueOnce(Response.json(payload));
+            await expect(refreshStations(db.env)).rejects.toMatchObject({
+                kind: 'invalid-response',
+            });
+        }
+        expect(db.writes()).toBe(0);
+        expect(db.rows.get('stations')).toEqual(existing);
+        fetch.mockRejectedValue(new Error('offline'));
+        expect(await ensureStations(db.env)).toEqual(JSON.parse(existing.data));
+        const mixed = database([
+            row(
+                'stations',
+                [null, ...JSON.parse(existing.data)],
+                existing.fetched_at
+            ),
+        ]);
+        expect(await ensureStations(mixed.env)).toEqual(
+            JSON.parse(existing.data)
+        );
+        expect(mixed.writes()).toBe(0);
+        const legacy = database([
+            row(
+                'stations',
+                [
+                    {
+                        id: '1000',
+                        name: '臺北',
+                        nameEn: 42,
+                        lat: 'bad',
+                        lon: 121.5,
+                    },
+                ],
+                existing.fetched_at
+            ),
+        ]);
+        expect(
+            JSON.parse(JSON.stringify(await ensureStations(legacy.env)))
+        ).toEqual([{ id: '1000', name: '臺北', nameEn: '臺北', lon: 121.5 }]);
+    } finally {
+        fetch.mockRestore();
+    }
+});
+
+for (const cached of [[], [{ id: '', name: '臺北' }], [null]]) {
+    test(`repairs an unusable station cache and reuses the result: ${JSON.stringify(cached)}`, async () => {
+        const db = database([row('stations', cached, '2026-11-23T19:50:00Z')]);
+        const station = { StationID: '1000', StationName: { Zh_tw: '臺北' } };
+        const fetch = spyOn(globalThis, 'fetch').mockResolvedValue(
+            Response.json({ Stations: [station] })
+        );
+        try {
+            const stations = await ensureStations(db.env);
+            expect(stations).toMatchObject([
+                { id: '1000', name: '臺北', nameEn: '臺北' },
+            ]);
+            expect(await ensureStations(db.env)).toEqual(stations);
+            expect(fetch).toHaveBeenCalledTimes(1);
+            expect(db.writes()).toBe(1);
+        } finally {
+            fetch.mockRestore();
+        }
+    });
 }
 
 for (const payload of [{ TrainTimetables: [] }, {}, { TrainTimetables: {} }]) {

@@ -9,7 +9,10 @@ import {
     reserveLiveRefreshCall,
     upsertSnapshot,
 } from './d1';
-import { MANUAL_LIVE_REFRESH_CLIENT_DAILY_LIMIT } from './policy';
+import {
+    isValidStationId,
+    MANUAL_LIVE_REFRESH_CLIENT_DAILY_LIMIT,
+} from './policy';
 import { fetchTDX, fetchTDXWithCache, TDXServiceError } from './tdx';
 import {
     getLookbackIso,
@@ -127,14 +130,34 @@ export function routeFareKey(origin: string, dest: string) {
     return `route-fare:${origin}:${dest}`;
 }
 
+function hasStationIdentity(id: unknown, name: unknown) {
+    return (
+        isValidStationId(id) &&
+        typeof name === 'string' &&
+        name.trim().length > 0
+    );
+}
+
+function normalizeStation({ id, name, nameEn, lat, lon }: Station): Station {
+    return {
+        id,
+        name,
+        nameEn: typeof nameEn === 'string' && nameEn.trim() ? nameEn : name,
+        lat: Number.isFinite(lat) ? lat : undefined,
+        lon: Number.isFinite(lon) ? lon : undefined,
+    };
+}
+
 function toStations(data: TDXStation[]): Station[] {
-    return data.map((station) => ({
-        id: station.StationID,
-        name: station.StationName.Zh_tw,
-        nameEn: station.StationName.En,
-        lat: station.StationPosition?.PositionLat,
-        lon: station.StationPosition?.PositionLon,
-    }));
+    return data.map((station) =>
+        normalizeStation({
+            id: station.StationID,
+            name: station.StationName.Zh_tw,
+            nameEn: station.StationName.En,
+            lat: station.StationPosition?.PositionLat,
+            lon: station.StationPosition?.PositionLon,
+        })
+    );
 }
 
 export async function refreshStations(env: Env) {
@@ -151,9 +174,22 @@ export async function refreshStations(env: Env) {
         }
     );
 
-    const stations = toStations(
-        Array.isArray(data) ? data : (data.Stations ?? [])
-    );
+    const catalog = Array.isArray(data) ? data : data?.Stations;
+    if (
+        !Array.isArray(catalog) ||
+        catalog.length === 0 ||
+        !catalog.every((station) =>
+            hasStationIdentity(station?.StationID, station?.StationName?.Zh_tw)
+        )
+    ) {
+        throw new TDXServiceError(
+            'invalid-response',
+            null,
+            'TDX returned an invalid station catalog'
+        );
+    }
+
+    const stations = toStations(catalog);
     await upsertSnapshot(env, STATIONS_KEY, stations, null);
     return stations;
 }
@@ -480,7 +516,13 @@ export async function refreshLiveBoardForCron(env: Env, date = new Date()) {
 
 export async function ensureStations(env: Env) {
     const snapshot = await getSnapshot<Station[]>(env, STATIONS_KEY);
-    return snapshot?.data ?? refreshStations(env);
+    const stations = snapshot?.data;
+    const usable = Array.isArray(stations)
+        ? stations.filter((station) =>
+              hasStationIdentity(station?.id, station?.name)
+          )
+        : [];
+    return usable.length ? usable.map(normalizeStation) : refreshStations(env);
 }
 
 export async function getLiveBoardSnapshot(env: Env) {
