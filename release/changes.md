@@ -1,9 +1,49 @@
-Changes since 0.5.2 (ef503a260d72b61d61baa1f01ab6f79d6ae621ec)
+Changes since 0.5.3 (d28d8ef3628626ef237a9866ffdc50d07189a5d5)
 
-- fix(release): match Apple locales to existing store listings (#64)
-- fix(release): preserve omitted preparation version (#62)
-- feat(release): automate verified candidate distribution and publication (#61)
-- fix(ci): restore Android checks and verify shared and iOS builds (#60)
-- feat(trains): show cancellations without interrupting arrival sharing (#58)
-- fix(worker): recover empty train timetable caches (#59)
-- chore(ios): use ios for simulator and iphone for device (#57)
+- fix(ci): isolate Android 16 showcase tests from background network sync (#77)
+- fix(worker): schedule live refreshes using Taipei activity windows (#71)
+- fix(release): use the newly built artifact in combined release commands (#70)
+- fix(worker): preserve the station catalog on empty responses (#72)
+- perf(worker): reuse daily snapshots for route prewarming (#68)
+- fix(web): preserve unknown fields in shared train messages (#73)
+- fix(ios): expose one accessible share summary and test transfer snapshots
+- fix(web): deselect journeys on blank-space taps in mobile WebKit
+- fix(ios): expand transfer switch hit area and align Lucide timeline markers
+- test(transfers): compare Swift and web results on shared seeded schedules
+- feat(ios): integrate expandable transfer journeys, sharing and filter settings
+- feat(ios): recover limited transfer options from legacy station pairs
+- fix(web): align tied transfers and missing adult prices with iOS
+- fix(ios): preserve selected transfer details in widget snapshots
+- feat(ios): rank eligible transfer journeys and calculate through fares
+- fix(web): prevent clipped journey details and stale sharing after refresh failures
+- fix(worker): preserve direct schedules when transfer and fare sources fail
+- fix(web): isolate malformed transfer data and share pending response reads
+- feat(web): align total fare with departure and remove expanded footer
+- feat(ios): request optional connections and add transfer QA fixtures
+- fix(web): align transfer stops and use Lucide icons throughout the itinerary
+- feat(web): toggle transfer details without clearing the selected journey
+- feat(trains): show train destinations on direct journey cards
+- feat(web): show train destinations and transfer station on collapsed cards
+- fix(web): simplify transfer timeline and fare labels
+- feat(web): use the expandable timeline for selected transfers
+- feat(transfers): preserve termini and intermediate stops from cached schedules
+- docs: estimate TDX usage and plan shared transfer data caching
+- feat(web): compare three expandable transfer layouts in the app showcase
+- fix(web): distinguish mixed and split tickets from through EasyCard fares
+- feat(worker): expose journey mileage and adult card fares from TDX
+- feat(web): clear journey selection on outside clicks and prompt before sharing
+- feat(web): expand only the selected transfer into a two-leg itinerary
+- refactor(web): render transfers as a train card variant with a changeover row
+- feat(web): show transfer fares and boarding times, move minimum wait to settings
+- feat(web): rank and share transfer journeys in the main train list
+- feat(web): open interactive transfer scenarios from showcase links
+- feat(web): find faster connections automatically and compare direct expresses
+- feat(worker): return shared transfer stops on schedule requests
+- test(prototype): cover mixed and fully cancelled train fixtures (#76)
+- feat(web): integrate five transfer views with route search and live schedules
+- feat(prototypes): compare five interactive Taiwan Rail transfer flows
+- refactor: remove unused client views, styles and launcher templates (#69)
+- test(release): require HTTP rejection and cover deploy rollback (#74)
+- test: trim duplicate scenarios and compile iOS domain tests once (#67)
+- fix(release): publish final notes with the tested candidate (#66)
+- fix(release): accept completed TestFlight assignments (#65)

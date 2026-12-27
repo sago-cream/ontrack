@@ -1,11 +1,8 @@
 {
     "schemaVersion": 1,
-    "version": "0.5.3",
-    "previousVersion": "0.5.2",
-    "previousSha": "ef503a260d72b61d61baa1f01ab6f79d6ae621ec",
-    "changesThroughSha": "1669ddd2d3a6f0fb5cee9ca33199e99598812be6",
-    "platforms": [
-        "worker",
-        "ios"
-    ]
+    "version": "0.6.0",
+    "previousVersion": "0.5.3",
+    "previousSha": "d28d8ef3628626ef237a9866ffdc50d07189a5d5",
+    "changesThroughSha": "9b4c4bdcd85768778b4f30105de8e2e2d8c031b2",
+    "platforms": ["worker", "ios"]
 }
