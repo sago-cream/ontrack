@@ -17,10 +17,15 @@ import {
 } from '../trainEligibility';
 import { rankedTrains } from '../transfers';
 import type { JourneyFares, Station, TrainInfo } from '../types';
+import { MockItinerary } from './MockItinerary';
 import type { TimeMode } from './TimeSelector';
 import { TrainListSkeleton } from './TrainListSkeleton';
 import { TransferFare } from './TransferFare';
-import { TransferFilter, type TransferFilterProps } from './TransferFilter';
+import {
+    mockLayout,
+    TransferFilter,
+    type TransferFilterProps,
+} from './TransferFilter';
 
 import './TrainList.css';
 
@@ -687,6 +692,41 @@ export function TrainList({
                             .filter(Boolean)
                             .join(language === 'en' ? ', ' : '，');
 
+                        const layout = change && isSelected && mockLayout();
+                        if (layout && change)
+                            return (
+                                <MockItinerary
+                                    key={train.trainNo}
+                                    layout={layout}
+                                    en={en}
+                                    change={change}
+                                    times={[
+                                        train.departureTime,
+                                        change.reach,
+                                        change.leave,
+                                        train.arrivalTime,
+                                    ]}
+                                    stations={[
+                                        widgetOrigin,
+                                        change.via,
+                                        widgetDestination,
+                                    ]}
+                                    identifiers={[
+                                        <TrainIdentifier
+                                            key='first'
+                                            train={change.first}
+                                            language={language}
+                                        />,
+                                        <TrainIdentifier
+                                            key='second'
+                                            train={change.second}
+                                            language={language}
+                                        />,
+                                    ]}
+                                    duration={formatDuration(tripMin)}
+                                    fare={fare}
+                                />
+                            );
                         return (
                             <button
                                 key={trainData.trainNo}

@@ -78,7 +78,9 @@
     padding: 0 var(--space-3) var(--space-2);
     font-size: var(--text-xs);
 }
-.train-boarding-list:has(.transfer-filter input:checked) {
+.train-boarding-list:has(.transfer-filter input:checked):not(
+        :has(.transfer-mocks)
+    ) {
     max-height: calc(100svh - 324px);
     min-height: 148px;
     justify-content: flex-start;
@@ -109,8 +111,50 @@
     word-break: keep-all;
 }
 
-.transfer-mocks .mock-caption {
-    flex-basis: 100%;
-    text-align: center;
-    font-weight: var(--font-medium);
+.transfer-mocks select {
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    border: 0;
+    max-width: 26%;
+}
+.train-boarding-list:has(.transfer-mocks) .train-list-container {
+    overflow: visible;
+}
+
+/* Let the station picker scroll away with the results. Keep sharing reachable. */
+.app-container:has(.transfer-mocks) {
+    padding-block: 0;
+}
+.app-main:has(.transfer-mocks) {
+    height: 100dvh;
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding: var(--space-4) 2px 0;
+    margin-inline: -2px;
+}
+.app-main:has(.transfer-mocks) > * {
+    flex-shrink: 0;
+}
+.train-boarding-panel:has(.transfer-mocks) {
+    display: contents;
+}
+.train-boarding-panel:has(.transfer-mocks) .train-boarding-list {
+    overflow: visible;
+    max-height: none;
+    flex: 1 0 auto;
+    justify-content: flex-start;
+}
+.train-boarding-panel:has(.transfer-mocks) .train-boarding-section {
+    order: 1;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--color-bg);
+    padding: 8px 0 calc(16px + env(safe-area-inset-bottom));
+}
+@media (max-height: 700px) {
+    .train-boarding-panel:has(.transfer-mocks) .train-boarding-heading {
+        display: none;
+    }
 }
