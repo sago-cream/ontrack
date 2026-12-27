@@ -111,7 +111,7 @@ jobs:
                   target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
                   profile: pixel_2
                   disable-animations: true
-                  ram-size: 4096M
+                  ram-size: ${{ matrix.api == 36 && '4096M' || '' }}
                   emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
                   script: |
                       if [ '${{ matrix.api }}' = 24 ]; then timeout 5m bash scripts/android-prepare-ci-webview.sh; fi
@@ -131,7 +131,7 @@ jobs:
                   target: ${{ matrix.api == 24 && 'default' || 'google_apis' }}
                   profile: pixel_2
                   disable-animations: true
-                  ram-size: 4096M
+                  ram-size: ${{ matrix.api == 36 && '4096M' || '' }}
                   emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
                   script: |
                       if [ '${{ matrix.api }}' = 24 ]; then timeout 5m bash scripts/android-prepare-ci-webview.sh; fi
