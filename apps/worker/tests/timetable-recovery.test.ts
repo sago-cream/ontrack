@@ -109,6 +109,24 @@ test('an empty or unusable station response cannot overwrite the catalog', async
             JSON.parse(existing.data)
         );
         expect(mixed.writes()).toBe(0);
+        const legacy = database([
+            row(
+                'stations',
+                [
+                    {
+                        id: '1000',
+                        name: '臺北',
+                        nameEn: 42,
+                        lat: 'bad',
+                        lon: 121.5,
+                    },
+                ],
+                existing.fetched_at
+            ),
+        ]);
+        expect(
+            JSON.parse(JSON.stringify(await ensureStations(legacy.env)))
+        ).toEqual([{ id: '1000', name: '臺北', nameEn: '臺北', lon: 121.5 }]);
     } finally {
         fetch.mockRestore();
     }
@@ -123,7 +141,9 @@ for (const cached of [[], [{ id: '', name: '臺北' }], [null]]) {
         );
         try {
             const stations = await ensureStations(db.env);
-            expect(stations).toMatchObject([{ id: '1000', name: '臺北' }]);
+            expect(stations).toMatchObject([
+                { id: '1000', name: '臺北', nameEn: '臺北' },
+            ]);
             expect(await ensureStations(db.env)).toEqual(stations);
             expect(fetch).toHaveBeenCalledTimes(1);
             expect(db.writes()).toBe(1);

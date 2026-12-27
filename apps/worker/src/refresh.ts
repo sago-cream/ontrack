@@ -135,14 +135,26 @@ function hasStationIdentity(id: unknown, name: unknown) {
     );
 }
 
+function normalizeStation({ id, name, nameEn, lat, lon }: Station): Station {
+    return {
+        id,
+        name,
+        nameEn: typeof nameEn === 'string' && nameEn.trim() ? nameEn : name,
+        lat: Number.isFinite(lat) ? lat : undefined,
+        lon: Number.isFinite(lon) ? lon : undefined,
+    };
+}
+
 function toStations(data: TDXStation[]): Station[] {
-    return data.map((station) => ({
-        id: station.StationID,
-        name: station.StationName.Zh_tw,
-        nameEn: station.StationName.En,
-        lat: station.StationPosition?.PositionLat,
-        lon: station.StationPosition?.PositionLon,
-    }));
+    return data.map((station) =>
+        normalizeStation({
+            id: station.StationID,
+            name: station.StationName.Zh_tw,
+            nameEn: station.StationName.En,
+            lat: station.StationPosition?.PositionLat,
+            lon: station.StationPosition?.PositionLon,
+        })
+    );
 }
 
 export async function refreshStations(env: Env) {
@@ -493,7 +505,7 @@ export async function ensureStations(env: Env) {
               hasStationIdentity(station?.id, station?.name)
           )
         : [];
-    return usable.length ? usable : refreshStations(env);
+    return usable.length ? usable.map(normalizeStation) : refreshStations(env);
 }
 
 export async function getLiveBoardSnapshot(env: Env) {
