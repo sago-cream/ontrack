@@ -603,134 +603,177 @@ export function TrainList({
                                     onSelect(trainData);
                                 }}
                                 aria-pressed={isSelected}
+                                aria-expanded={change ? isSelected : undefined}
                                 aria-label={change ? undefined : trainLabel}
                             >
-                                <div className='train-card-times'>
-                                    <span
-                                        className={`train-card-time-cell ${isDelayed ? 'delayed' : ''}`}
-                                    >
-                                        <span className='train-card-time-value'>
-                                            {isDelayed && (
-                                                <span className='train-card-delayed-time'>
-                                                    {addMinutes(
-                                                        trainData.departureTime,
-                                                        trainData.delay!
-                                                    )}
-                                                </span>
-                                            )}
-                                            <span
-                                                className={
-                                                    isDelayed
-                                                        ? 'train-card-original-time'
-                                                        : 'train-card-departure-time'
-                                                }
-                                            >
-                                                {trainData.departureTime}
+                                {change && isSelected ? (
+                                    <div className='train-itinerary'>
+                                        <div>
+                                            <b>{train.departureTime}</b>
+                                            <span>
+                                                {widgetOrigin}{' '}
+                                                {en ? 'board' : '上車'}
                                             </span>
-                                        </span>
-                                    </span>
-                                    <div className='train-card-separator'>
-                                        {!cancelled && (
-                                            <span className='train-card-line' />
-                                        )}
-                                        <span
-                                            className={`train-card-trip-time ${cancelled ? 'train-card-service' : ''}`}
-                                        >
-                                            {cancelled
-                                                ? t('train.cancelled')
-                                                : formatDuration(tripMin)}
-                                        </span>
-                                        {!cancelled && (
-                                            <span className='train-card-line' />
-                                        )}
-                                    </div>
-                                    <span
-                                        className={`train-card-time-cell ${isDelayed ? 'delayed' : ''}`}
-                                    >
-                                        <span className='train-card-time-value'>
-                                            {isDelayed && (
-                                                <span className='train-card-delayed-time'>
-                                                    {addMinutes(
-                                                        trainData.arrivalTime,
-                                                        trainData.delay!
-                                                    )}
-                                                </span>
-                                            )}
-                                            <span
-                                                className={
-                                                    isDelayed
-                                                        ? 'train-card-original-time'
-                                                        : 'train-card-arrival-time'
-                                                }
-                                            >
-                                                {trainData.arrivalTime}
+                                            <TrainIdentifier
+                                                train={change.first}
+                                                language={language}
+                                            />
+                                        </div>
+                                        <div>
+                                            <b>{change.reach}</b>
+                                            <span>
+                                                {change.via}{' '}
+                                                {en ? 'get off' : '下車'}
                                             </span>
-                                        </span>
-                                    </span>
-                                </div>
-                                <span className='train-card-price'>
-                                    {change ? (
-                                        <TransferFare
-                                            change={change}
-                                            origin={originId}
-                                            destination={destId}
-                                            date={date}
-                                        />
-                                    ) : (
-                                        price
-                                    )}
-                                </span>
-                                <div className='train-card-info'>
-                                    <TrainIdentifier
-                                        train={change?.first ?? train}
-                                        language={language}
-                                    />
-                                    {change && (
-                                        <>
-                                            <span
-                                                className='train-card-arrow'
-                                                aria-hidden='true'
-                                            >
-                                                →
+                                        </div>
+                                        <div className='itinerary-wait'>
+                                            <span>
+                                                {en
+                                                    ? `Change trains · ${change.wait} min`
+                                                    : `換車 ${change.wait} 分鐘`}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <b>{change.leave}</b>
+                                            <span>
+                                                {change.via}{' '}
+                                                {en ? 'board' : '上車'}
                                             </span>
                                             <TrainIdentifier
                                                 train={change.second}
                                                 language={language}
                                             />
-                                        </>
-                                    )}
-                                </div>
-                                <span className='train-card-route'>
-                                    {change
-                                        ? en
-                                            ? 'Via ' + change.via
-                                            : change.via + '轉乘'
-                                        : tripLine}
-                                </span>
-                                {change && (
+                                        </div>
+                                        <div>
+                                            <b>{train.arrivalTime}</b>
+                                            <span>
+                                                {widgetDestination}{' '}
+                                                {en ? 'arrive' : '抵達'}
+                                            </span>
+                                            <small>
+                                                {formatDuration(tripMin)} ·{' '}
+                                                <TransferFare
+                                                    change={change}
+                                                    origin={originId}
+                                                    destination={destId}
+                                                    date={date}
+                                                />
+                                            </small>
+                                        </div>
+                                    </div>
+                                ) : (
                                     <>
-                                        <span className='train-card-change'>
-                                            <span>
-                                                {en
-                                                    ? 'Off ' + change.reach
-                                                    : change.reach + ' 下車'}
-                                            </span>
+                                        <div className='train-card-times'>
                                             <span
-                                                className='train-card-arrow'
-                                                aria-hidden='true'
+                                                className={`train-card-time-cell ${isDelayed ? 'delayed' : ''}`}
                                             >
-                                                →
+                                                <span className='train-card-time-value'>
+                                                    {isDelayed && (
+                                                        <span className='train-card-delayed-time'>
+                                                            {addMinutes(
+                                                                trainData.departureTime,
+                                                                trainData.delay!
+                                                            )}
+                                                        </span>
+                                                    )}
+                                                    <span
+                                                        className={
+                                                            isDelayed
+                                                                ? 'train-card-original-time'
+                                                                : 'train-card-departure-time'
+                                                        }
+                                                    >
+                                                        {
+                                                            trainData.departureTime
+                                                        }
+                                                    </span>
+                                                </span>
                                             </span>
-                                            <span>
-                                                {en
-                                                    ? 'Board ' + change.leave
-                                                    : change.leave + ' 上車'}
+                                            <div className='train-card-separator'>
+                                                {!cancelled && (
+                                                    <span className='train-card-line' />
+                                                )}
+                                                <span
+                                                    className={`train-card-trip-time ${cancelled ? 'train-card-service' : ''}`}
+                                                >
+                                                    {cancelled
+                                                        ? t('train.cancelled')
+                                                        : formatDuration(
+                                                              tripMin
+                                                          )}
+                                                </span>
+                                                {!cancelled && (
+                                                    <span className='train-card-line' />
+                                                )}
+                                            </div>
+                                            <span
+                                                className={`train-card-time-cell ${isDelayed ? 'delayed' : ''}`}
+                                            >
+                                                <span className='train-card-time-value'>
+                                                    {isDelayed && (
+                                                        <span className='train-card-delayed-time'>
+                                                            {addMinutes(
+                                                                trainData.arrivalTime,
+                                                                trainData.delay!
+                                                            )}
+                                                        </span>
+                                                    )}
+                                                    <span
+                                                        className={
+                                                            isDelayed
+                                                                ? 'train-card-original-time'
+                                                                : 'train-card-arrival-time'
+                                                        }
+                                                    >
+                                                        {trainData.arrivalTime}
+                                                    </span>
+                                                </span>
                                             </span>
+                                        </div>
+                                        <span className='train-card-price'>
+                                            {change ? (
+                                                <TransferFare
+                                                    change={change}
+                                                    origin={originId}
+                                                    destination={destId}
+                                                    date={date}
+                                                />
+                                            ) : (
+                                                price
+                                            )}
                                         </span>
-                                        <span className='train-card-wait'>
-                                            {en
-                                                ? `${change.wait} min wait`
-                                                : `等 ${change.wait} 分`}
+                                        <div className='train-card-info'>
+                                            <TrainIdentifier
+                                                train={change?.first ?? train}
+                                                language={language}
+                                            />
+                                            {change && (
+                                                <>
+                                                    <span
+                                                        className='train-card-arrow'
+                                                        aria-hidden='true'
+                                                    >
+                                                        →
+                                                    </span>
+                                                    <TrainIdentifier
+                                                        train={change.second}
+                                                        language={language}
+                                                    />
+                                                </>
+                                            )}
+                                        </div>
+                                        <span className='train-card-route'>
+                                            {change
+                                                ? en
+                                                    ? change.via +
+                                                      ' · ' +
+                                                      change.wait +
+                                                      'm'
+                                                    : change.via +
+                                                      ' · ' +
+                                                      change.wait +
+                                                      ' 分'
+                                                : tripLine}
                                         </span>
                                     </>
                                 )}

@@ -79,7 +79,7 @@
     font-size: var(--text-xs);
 }
 .train-boarding-list:has(.transfer-filter input:checked) {
-    max-height: calc(100svh - 340px);
+    max-height: calc(100svh - 324px);
     min-height: 148px;
     justify-content: flex-start;
 }
