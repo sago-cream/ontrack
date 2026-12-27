@@ -563,7 +563,7 @@ struct ContentView: View {
     private var journeyList: some View {
         VStack(alignment: .leading, spacing: OnTrackTheme.space2) {
             HStack {
-                Text(includeTransfers ? (isZh ? "選擇行程" : "Routes") : AppText.selectTrain)
+                panelSectionHeader(includeTransfers ? (isZh ? "選擇行程" : "Routes") : AppText.selectTrain)
                 Spacer()
                 let label = isZh ? "包含轉乘" : "Include transfers"
                 Button { includeTransfers.toggle() } label: {
@@ -581,7 +581,7 @@ struct ContentView: View {
             }
             .font(OnTrackFont.metadata)
             .foregroundStyle(OnTrackTheme.dimText)
-            if includeTransfers || electronicTicketOnly {
+            if includeTransfers {
                 Text(filterDescription)
                     .font(OnTrackFont.caption)
                     .foregroundStyle(OnTrackTheme.dimText)
@@ -597,16 +597,14 @@ struct ContentView: View {
     }
 
     private var filterDescription: String {
-        let ticket = electronicTicketOnly ? (isZh ? "電子票證普通卡" : "Adult fare card") : (isZh ? "成人票" : "Adult ticket")
-        guard includeTransfers else { return ticket }
         if schedule != nil && (schedule?.connections == nil || schedule?.connections?.failed == true) {
-            return ticket + (isZh ? " · 暫無轉乘資料" : " · Transfer data unavailable")
+            return isZh ? "暫無轉乘資料" : "Transfer data unavailable"
         }
         if schedule?.connections?.limited == true {
-            return ticket + (isZh ? " · 僅查詢部分轉乘站" : " · Limited transfer stations")
+            return isZh ? "僅查詢部分轉乘站" : "Limited transfer stations"
         }
         let latest = timeSelection.mode == .arrival || timeSelection.mode == .lastTrain
-        return ticket + " · " + (latest ? (isZh ? "最晚出發優先" : "Latest departure") : (isZh ? "最早抵達優先" : "Earliest arrival"))
+        return latest ? (isZh ? "最晚出發優先" : "Latest departure") : (isZh ? "最早抵達優先" : "Earliest arrival")
     }
 
     private func loadSchedule(refreshLive: Bool = false) async {
@@ -2284,6 +2282,12 @@ private enum TrainPanelLayout {
     static let headerGap = OnTrackTheme.space2
 }
 
+private func panelSectionHeader(_ title: String) -> some View {
+    Text(title)
+        .font(OnTrackFont.control)
+        .foregroundStyle(OnTrackTheme.dimText)
+}
+
 private struct TrainBoardingPanel: View {
     let message: String?
     let selectedTrain: TrainInfo?
@@ -2350,13 +2354,6 @@ private struct TrainBoardingPanel: View {
         }
         return Text(summaryLabel)
     }
-
-    private func panelSectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(OnTrackFont.control)
-            .foregroundStyle(OnTrackTheme.dimText)
-    }
-
 }
 
 private struct SettingsSheet: View {

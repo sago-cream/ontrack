@@ -84,9 +84,6 @@
         font-size: var(--text-xs);
         gap: var(--space-1);
     }
-    .transfer-filter .label-dim {
-        font-size: var(--text-xs);
-    }
     .train-boarding-section .train-boarding-summary {
         padding-left: var(--space-3);
     }
