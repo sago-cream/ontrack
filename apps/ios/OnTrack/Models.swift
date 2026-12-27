@@ -730,12 +730,14 @@ enum ShareMessageTemplate {
         origin: Station?,
         destination: Station
     ) -> [String: String] {
-        let delay = train.delay ?? 0
+        // Journey times already include delays. Service fields describe the arriving train.
+        let service = train.transfer?.second ?? train
+        let delay = service.delay ?? 0
         return [
             "arrivalTime": TrainDisplay.adjustedTime(train.arrivalTime, delay: train.delay),
             "departureTime": TrainDisplay.adjustedTime(train.departureTime, delay: train.delay),
-            "trainType": TrainDisplay.trainType(train.trainType),
-            "trainNumber": train.trainNo,
+            "trainType": TrainDisplay.trainType(service.trainType),
+            "trainNumber": service.trainNo,
             "origin": origin?.displayName ?? AppText.origin,
             "destination": destination.displayName,
             "duration": TrainDisplay.tripDuration(
@@ -746,7 +748,7 @@ enum ShareMessageTemplate {
             "delay": delay > 0
                 ? (AppLanguageSetting.current.isZh ? "誤點 \(delay) 分鐘" : "Delayed \(delay) minutes")
                 : (AppLanguageSetting.current.isZh ? "準點" : "On time"),
-            "line": TrainDisplay.tripLine(train.tripLine) ?? "",
+            "line": TrainDisplay.tripLine(service.tripLine) ?? "",
         ]
     }
 

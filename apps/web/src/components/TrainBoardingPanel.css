@@ -139,6 +139,3 @@
     font-size: var(--text-base);
     text-align: center;
 }
-.transfer-summary svg {
-    vertical-align: middle;
-}

@@ -197,10 +197,6 @@ struct ContentView: View {
             return nil
         }
 
-        if let originStation, let message = selectedTrain.transferShareMessage(
-            on: timeSelection.scheduleDate, origin: originStation, destination: destinationStation
-        ) { return message }
-
         return ShareMessageTemplate.message(
             template: messageTemplate,
             legacyFormatRaw: messageFormatRaw,
@@ -2294,10 +2290,10 @@ private struct TrainBoardingPanel: View {
     private var shareCard: some View {
         HStack(spacing: OnTrackTheme.space3) {
             VStack(alignment: .leading, spacing: 0) {
-                boardingSummary
+                Text(summaryLabel)
                     .font(OnTrackFont.control)
                     .foregroundStyle(selectedTrain == nil ? OnTrackTheme.dimText : OnTrackTheme.text)
-                    .lineLimit(selectedTrain?.transfer == nil ? 1 : nil)
+                    .lineLimit(1)
                     .truncationMode(.tail)
                     .monospacedDigit()
             }
@@ -2326,17 +2322,7 @@ private struct TrainBoardingPanel: View {
     }
 
     private var summaryLabel: String {
-        if let train = selectedTrain, let change = train.transfer {
-            return "\(change.via) \(change.reach) → \(change.leave) · \(train.arrivalTime) \(change.second.destinationStation)"
-        }
         return message ?? (canLoadSchedule ? (AppLanguageSetting.current.isZh ? "選擇行程後即可分享" : "Select a journey to share") : AppText.chooseRoute)
-    }
-
-    private var boardingSummary: Text {
-        if let train = selectedTrain, let change = train.transfer {
-            return Text("\(change.via) \(change.reach) \(Image(decorative: "LucideArrowRight")) \(change.leave) · \(train.arrivalTime) \(change.second.destinationStation)")
-        }
-        return Text(summaryLabel)
     }
 }
 

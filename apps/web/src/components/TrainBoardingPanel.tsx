@@ -1,4 +1,4 @@
-import { ArrowRight, Share } from 'lucide-react';
+import { Share } from 'lucide-react';
 
 import { useI18n } from '../i18n/useI18n';
 import { isAndroid, NativeApp, type AppearanceMode } from '../native/platform';
@@ -68,52 +68,35 @@ export function TrainBoardingPanel({
     const adjustedArrivalTime = activeTrain
         ? getAdjustedArrivalTime(activeTrain)
         : '';
-    const trainType = activeTrain
-        ? parseTrainType(activeTrain.trainType, language)
-        : '';
-    const transfer = activeTrain?.transfer;
+    const service = activeTrain?.transfer?.second ?? activeTrain;
     const shareMessage =
-        activeTrain && transfer
-            ? [
-                  date,
-                  `${activeTrain.departureTime} ${originName} → ${transfer.reach} ${transfer.via} · ${parseTrainType(transfer.first.trainType, language)} ${transfer.first.trainNo}`,
-                  `${transfer.leave} ${transfer.via} → ${activeTrain.arrivalTime} ${destName} · ${parseTrainType(transfer.second.trainType, language)} ${transfer.second.trainNo}`,
-              ].join('\n')
-            : activeTrain
-              ? renderShareMessageTemplate(
-                    messageTemplate,
-                    createShareMessageTemplateValues({
-                        train: activeTrain,
-                        origin: originName,
-                        destination: destName,
-                        trainType,
-                        arrivalTime: adjustedArrivalTime,
-                        line:
-                            activeTrain.tripLine === 1
-                                ? t('train.mountainLine')
-                                : activeTrain.tripLine === 2
-                                  ? t('train.coastLine')
-                                  : '',
-                        delay:
-                            (activeTrain.delay ?? 0) > 0
-                                ? t('train.delayedBy', {
-                                      minutes: activeTrain.delay ?? 0,
-                                  })
-                                : t('train.onTime'),
-                    })
-                )
-              : null;
+        activeTrain && service
+            ? renderShareMessageTemplate(
+                  messageTemplate,
+                  createShareMessageTemplateValues({
+                      train: activeTrain,
+                      origin: originName,
+                      destination: destName,
+                      trainType: parseTrainType(service.trainType, language),
+                      arrivalTime: adjustedArrivalTime,
+                      line:
+                          service.tripLine === 1
+                              ? t('train.mountainLine')
+                              : service.tripLine === 2
+                                ? t('train.coastLine')
+                                : '',
+                      delay:
+                          (service.delay ?? 0) > 0
+                              ? t('train.delayedBy', {
+                                    minutes: service.delay ?? 0,
+                                })
+                              : t('train.onTime'),
+                  })
+              )
+            : null;
     const shareSummary =
-        transfer && activeTrain ? (
-            <>
-                {transfer.via} {transfer.reach}{' '}
-                <ArrowRight size={16} aria-hidden='true' /> {transfer.leave} ·{' '}
-                {activeTrain.arrivalTime} {destName}
-            </>
-        ) : (
-            (shareMessage ??
-            (canLoadSchedule ? t('train.selectToShare') : t('app.selectRoute')))
-        );
+        shareMessage ??
+        (canLoadSchedule ? t('train.selectToShare') : t('app.selectRoute'));
 
     const handleShare = async () => {
         if (!shareMessage) return;
@@ -158,13 +141,7 @@ export function TrainBoardingPanel({
                 <div className='train-boarding-summary'>
                     <div className='train-boarding-copy'>
                         <p
-                            className={
-                                transfer
-                                    ? 'transfer-summary'
-                                    : !activeTrain
-                                      ? 'is-empty'
-                                      : undefined
-                            }
+                            className={!activeTrain ? 'is-empty' : undefined}
                             aria-live='polite'
                         >
                             {shareSummary}
