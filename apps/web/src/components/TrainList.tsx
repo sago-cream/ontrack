@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { api, getUserSafeErrorMessage } from '../api/client';
+import { api, getUserSafeErrorMessage, transferScenario } from '../api/client';
+import { loadConnections, type Connections } from '../api/connections';
 import { useI18n } from '../i18n/useI18n';
 import {
     isAndroid,
@@ -13,9 +14,11 @@ import {
     isJourneyCancelled,
     supportsElectronicTicket,
 } from '../trainEligibility';
-import type { TrainInfo } from '../types';
+import { rankedTrains } from '../transfers';
+import type { Station, TrainInfo } from '../types';
 import type { TimeMode } from './TimeSelector';
 import { TrainListSkeleton } from './TrainListSkeleton';
+import { TransferFilter, type TransferFilterProps } from './TransferFilter';
 
 import './TrainList.css';
 
@@ -203,7 +206,8 @@ export function buildDisplayState(
     );
 }
 
-interface TrainListProps {
+interface TrainListProps extends TransferFilterProps {
+    stations: Station[];
     widgetMessageTemplate?: string;
     widgetAppearance?: AppearanceMode;
     widgetOrigin?: string;
@@ -222,6 +226,9 @@ interface TrainListProps {
 }
 
 export function TrainList({
+    stations,
+    transferMinutes,
+    onTransferMinutes,
     widgetMessageTemplate = '',
     widgetAppearance = 'light',
     widgetOrigin = '',
@@ -239,6 +246,8 @@ export function TrainList({
     showHeading = true,
 }: TrainListProps) {
     const { t, language } = useI18n();
+    const include = transferMinutes > 0;
+    const [connections, setConnections] = useState<Connections>({ groups: [] });
     const [allTrains, setAllTrains] = useState<TrainInfo[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -286,24 +295,27 @@ export function TrainList({
 
             api.getSchedule(originId, destId, date, {
                 refreshLive: isManualLiveRefresh,
+                connections: include,
             })
-                .then((res) => {
+                .then(async (res) => {
                     if (requestId !== requestIdRef.current) {
                         return;
                     }
 
-                    const currentSelection = res.trains.find(
-                        (train) =>
-                            train.trainNo ===
-                                selectionRef.current.selectedTrainNo &&
-                            canBoardTrain(train)
-                    );
-                    selectionRef.current.onSelect(currentSelection ?? null);
+                    const links =
+                        include && res.meta?.scheduleCacheStatus !== 'warming'
+                            ? await loadConnections(res, stations)
+                            : undefined;
+                    if (requestId !== requestIdRef.current) return;
+                    if (include) setConnections(links ?? { groups: [] });
                     setAllTrains(res.trains);
                     lastFetchTimeRef.current = Date.now();
 
-                    if (res.meta?.scheduleCacheStatus === 'warming') {
-                        setLoading(true);
+                    if (
+                        res.meta?.scheduleCacheStatus === 'warming' ||
+                        links?.warming
+                    ) {
+                        setLoading(!links);
                         warmingRetryTimerRef.current = window.setTimeout(() => {
                             warmingRetryTimerRef.current = null;
                             setWarmingRetryNonce((value) => value + 1);
@@ -334,7 +346,16 @@ export function TrainList({
                     }
                 });
         },
-        [originId, destId, date, allTrains.length, onRefreshingLiveChange, t]
+        [
+            include,
+            stations,
+            originId,
+            destId,
+            date,
+            allTrains.length,
+            onRefreshingLiveChange,
+            t,
+        ]
     );
 
     useEffect(() => {
@@ -377,21 +398,35 @@ export function TrainList({
                 : allTrains,
         [allTrains, electronicTicketOnly]
     );
-    const { displayTrains: windowTrains, recommendedTrain } = useMemo(
-        () => buildDisplayState(eligibleTrains, time, timeMode),
-        [eligibleTrains, time, timeMode]
+    const stationName = useCallback(
+        (id: string) => {
+            const s = stations.find((station) => station.id === id);
+            return (language === 'en' ? s?.nameEn : s?.name) || s?.name || id;
+        },
+        [stations, language]
     );
-
-    // A faster express chosen from the comparison can depart beyond the usual three rows.
-    const displayTrains = useMemo(() => {
-        const chosen = eligibleTrains.find(
-            (train) => train.trainNo === selectedTrainNo && canBoardTrain(train)
+    const { displayTrains, recommendedTrain } = useMemo(() => {
+        if (!transferMinutes)
+            return buildDisplayState(eligibleTrains, time, timeMode);
+        const displayTrains = rankedTrains(
+            eligibleTrains,
+            connections.groups,
+            time,
+            timeMode,
+            electronicTicketOnly,
+            transferMinutes,
+            stationName
         );
-        return chosen && !windowTrains.includes(chosen)
-            ? [...windowTrains, chosen]
-            : windowTrains;
-    }, [eligibleTrains, selectedTrainNo, windowTrains]);
-
+        return { displayTrains, recommendedTrain: displayTrains[0] ?? null };
+    }, [
+        eligibleTrains,
+        connections,
+        time,
+        timeMode,
+        electronicTicketOnly,
+        transferMinutes,
+        stationName,
+    ]);
     useEffect(() => {
         const selected =
             displayTrains.find(
@@ -442,11 +477,42 @@ export function TrainList({
             aria-label={!showHeading ? t('app.selectTrain') : undefined}
         >
             {showHeading && (
-                <h2 id='train-list-heading' className='label-dim'>
-                    {t('app.selectTrain')}
-                </h2>
+                <TransferFilter
+                    transferMinutes={transferMinutes}
+                    onTransferMinutes={onTransferMinutes}
+                />
             )}
-
+            {include && !loading && !error && (
+                <small className='transfer-note'>
+                    {timeMode === 'arrival' || timeMode === 'lastTrain'
+                        ? language === 'en'
+                            ? 'Latest departure'
+                            : '最晚出發優先'
+                        : language === 'en'
+                          ? 'Earliest arrival'
+                          : '最早抵達優先'}
+                    {connections.failed
+                        ? language === 'en'
+                            ? ' · Partial results'
+                            : ' · 部分班次載入失敗'
+                        : connections.warming
+                          ? language === 'en'
+                              ? ' · Checking transfers…'
+                              : ' · 轉乘查詢中…'
+                          : connections.limited
+                            ? (language === 'en'
+                                  ? ' · Only via '
+                                  : ' · 僅查 ') +
+                              connections.groups
+                                  .map((g) => stationName(g.id))
+                                  .join('、')
+                            : transferScenario() === 'delay'
+                              ? language === 'en'
+                                  ? ' · 1100 delayed 4 min'
+                                  : ' · 1100 次誤點 4 分，板橋只剩 3 分換車'
+                              : ''}
+                </small>
+            )}
             {error ? (
                 <div className='card-panel train-list-error'>
                     <div className='train-list-error-message'>{error}</div>
@@ -461,6 +527,35 @@ export function TrainList({
                 <div className='train-list-container'>
                     {displayTrains.map((train) => {
                         const trainData = train as TrainInfo;
+                        const change = train.transfer;
+                        const en = language === 'en';
+                        const legLabel = (leg: TrainInfo) =>
+                            parseTrainType(leg.trainType, language) +
+                            ' ' +
+                            leg.trainNo;
+                        const route = change
+                            ? `${legLabel(change.first)} → ${legLabel(change.second)}`
+                            : '';
+                        const wait = change
+                            ? en
+                                ? `${change.via} · ${change.wait}m`
+                                : `${change.via} ${change.wait} 分`
+                            : '';
+                        const later =
+                            timeMode === 'arrival' || timeMode === 'lastTrain';
+                        const gain = change?.gain
+                            ? en
+                                ? (later ? 'Leave ' : 'Arrive ') +
+                                  change.gain +
+                                  'm ' +
+                                  (later ? 'later' : 'earlier')
+                                : (later ? '晚 ' : '早 ') +
+                                  change.gain +
+                                  ' 分' +
+                                  (later ? '出發' : '抵達')
+                            : en
+                              ? '1 change'
+                              : '轉乘一次';
                         const cancelled = isJourneyCancelled(trainData);
                         const isSelected =
                             !cancelled && trainData.trainNo === selectedTrainNo;
@@ -523,7 +618,17 @@ export function TrainList({
                                     onSelect(trainData);
                                 }}
                                 aria-pressed={isSelected}
-                                aria-label={trainLabel}
+                                aria-label={
+                                    change
+                                        ? [
+                                              route,
+                                              train.departureTime,
+                                              train.arrivalTime,
+                                              wait,
+                                              gain,
+                                          ].join(', ')
+                                        : trainLabel
+                                }
                             >
                                 <div className='train-card-times'>
                                     <span
@@ -589,20 +694,32 @@ export function TrainList({
                                     </span>
                                 </div>
                                 <span className='train-card-price'>
-                                    {price}
+                                    {change ? (
+                                        <span className='transfer-gain'>
+                                            {gain}
+                                        </span>
+                                    ) : (
+                                        price
+                                    )}
                                 </span>
                                 <div className='train-card-info'>
-                                    <span className='train-card-identifier'>
-                                        <span
-                                            className={`train-card-type train-card-type-${trainTypeEmphasis}`}
-                                        >
-                                            {trainType}
-                                        </span>{' '}
-                                        {trainData.trainNo}
-                                    </span>
+                                    {change ? (
+                                        <span className='train-card-identifier'>
+                                            {route}
+                                        </span>
+                                    ) : (
+                                        <span className='train-card-identifier'>
+                                            <span
+                                                className={`train-card-type train-card-type-${trainTypeEmphasis}`}
+                                            >
+                                                {trainType}
+                                            </span>{' '}
+                                            {trainData.trainNo}
+                                        </span>
+                                    )}{' '}
                                 </div>
                                 <span className='train-card-route'>
-                                    {tripLine}
+                                    {change ? wait : tripLine}
                                 </span>
                             </button>
                         );

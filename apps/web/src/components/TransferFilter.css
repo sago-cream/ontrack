@@ -1,0 +1,147 @@
+.transfer-mocks {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+}
+.transfer-mocks small {
+    margin-right: var(--space-2);
+}
+.transfer-mocks a {
+    flex: 1;
+    text-align: center;
+    border-radius: var(--radius-md);
+    padding: var(--space-2) 0;
+    color: var(--color-text-dim);
+    text-decoration: none;
+}
+.transfer-mocks [aria-current] {
+    background: var(--color-primary-subtle);
+    color: var(--color-primary);
+    font-weight: var(--font-medium);
+}
+
+.transfer-filter,
+.transfer-filter label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-dim);
+}
+.transfer-filter {
+    padding-right: var(--space-2);
+    min-height: var(--size-touch);
+}
+.train-boarding-list .transfer-filter .label-dim {
+    margin: 0 auto 0 0;
+    padding-right: 0;
+}
+.transfer-filter label {
+    cursor: pointer;
+    min-height: var(--size-touch);
+}
+.transfer-filter input {
+    appearance: none;
+    cursor: pointer;
+    width: 36px;
+    height: 22px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--color-border-strong);
+    margin: 0;
+}
+.transfer-filter input:checked {
+    background: var(--color-primary);
+}
+.transfer-filter input:before {
+    content: '';
+    display: block;
+    background: var(--color-primary-contrast);
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+}
+.transfer-filter input:checked:before {
+    transform: translateX(14px);
+}
+.transfer-filter select {
+    color: var(--color-text-dim);
+    background: transparent;
+    border: none;
+    font-size: var(--text-xs);
+    max-width: 30%;
+    min-height: var(--size-touch);
+}
+.transfer-note {
+    display: block;
+    color: var(--color-text-dim);
+    padding: 0 var(--space-3) var(--space-2);
+    font-size: var(--text-xs);
+}
+.train-card .transfer-gain {
+    color: var(--color-primary);
+    font-weight: var(--font-bold);
+}
+.transfer-mocks {
+    margin-inline: var(--space-2);
+}
+
+.train-boarding-list:has(.transfer-filter input:checked) {
+    max-height: calc(100svh - 340px);
+    min-height: 148px;
+    justify-content: flex-start;
+}
+.train-boarding-list:has(.transfer-filter input:checked) > section {
+    flex-shrink: 0;
+}
+@media (max-width: 365px) {
+    .transfer-filter,
+    .transfer-filter label {
+        font-size: var(--text-xs);
+        gap: var(--space-1);
+    }
+    .transfer-filter .label-dim {
+        font-size: var(--text-xs);
+    }
+}
+.transfer-filter:has(input:checked)
+    ~ .train-list-container
+    .train-card-separator {
+    flex: 1 1 auto;
+}
+.transfer-filter:has(input:checked)
+    ~ .train-list-container
+    .train-card-time-cell {
+    width: auto;
+}
+.transfer-filter:has(input:checked)
+    ~ .train-list-container
+    .train-card-trip-time {
+    white-space: nowrap;
+}
+@media (max-width: 365px) {
+    .transfer-filter:has(input:checked) ~ .train-list-container .train-card {
+        padding-inline: var(--space-3);
+        --train-card-side-column: 84px;
+    }
+    .transfer-filter:has(input:checked)
+        ~ .train-list-container
+        .train-card-identifier,
+    .transfer-filter:has(input:checked)
+        ~ .train-list-container
+        .train-card-route {
+        font-size: var(--text-xs);
+    }
+    .train-boarding-summary:has(.transfer-summary) {
+        padding-left: var(--space-3);
+    }
+    .train-boarding-copy p.transfer-summary {
+        font-size: var(--text-sm);
+    }
+}
+
+.train-boarding-copy p.transfer-summary {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}

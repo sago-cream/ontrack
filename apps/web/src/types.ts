@@ -7,6 +7,15 @@ export interface Station {
 }
 
 export interface TrainInfo {
+    transfer?: {
+        first: TrainInfo;
+        second: TrainInfo;
+        via: string;
+        reach: string;
+        leave: string;
+        wait: number;
+        gain: number;
+    };
     trainNo: string;
     trainType: string;
     direction: number; // 0: Shunxing (Clockwise), 1: Nixing (Counter-clockwise)

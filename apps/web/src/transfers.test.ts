@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test';
 
-import { storySchedule, storyTrains } from './fixtures/storyFixtures';
-import { compareTrips, groupCalls, planTrips } from './transfers';
+import {
+    storySchedule,
+    storyTrains,
+    transferMock,
+} from './fixtures/storyFixtures';
+import { compareTrips, groupCalls, planTrips, rankedTrains } from './transfers';
 
 const first = {
     ...storyTrains[0],
@@ -134,4 +138,29 @@ test('finds the fastest common stop and compares against a later direct express'
         compareTrips([express], groups, '09:00', 'arrival', false, 5)
             .alternatives
     ).toHaveLength(0);
+});
+
+test('mixed recommendations respond to delay, buffer and direct express', () => {
+    function results(key: Parameters<typeof transferMock>[0], minimum = 5) {
+        const schedule = transferMock(key);
+        return rankedTrains(
+            schedule.trains,
+            groupCalls(schedule),
+            '09:41',
+            'departure',
+            false,
+            minimum,
+            (id) => id
+        );
+    }
+    expect(results('fast').map((r) => r.arrivalTime)).toEqual([
+        '11:45',
+        '11:56',
+        '12:04',
+    ]);
+    expect(results('fast')[0].transfer?.gain).toBe(19);
+    expect(results('delay')[0].transfer?.via).toBe('1210');
+    expect(results('fast', 10)[0].transfer?.via).toBe('1210');
+    expect(results('direct')[0].trainNo).toBe('131');
+    expect(results('direct').every((t) => !t.transfer)).toBe(true);
 });

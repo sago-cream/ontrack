@@ -150,15 +150,8 @@ export function compareTrips(
     minimum: number
 ) {
     const latest = mode === 'arrival' || mode === 'lastTrain';
-    const baseline = planTrips(
-        direct,
-        [],
-        [],
-        time,
-        mode,
-        ticketOnly,
-        minimum
-    )[0];
+    const directs = planTrips(direct, [], [], time, mode, ticketOnly, minimum);
+    const baseline = directs[0];
     const gains = (trip: Trip) =>
         !baseline
             ? 0
@@ -193,5 +186,55 @@ export function compareTrips(
         if (!unique.has(key)) unique.set(key, trip);
         if (unique.size === 3) break;
     }
-    return { baseline, alternatives: [...unique.values()], latest, gains };
+    return {
+        directs,
+        baseline,
+        alternatives: [...unique.values()],
+        latest,
+        gains,
+    };
+}
+
+export function rankedTrains(
+    direct: TrainInfo[],
+    groups: Interchange[],
+    time: string,
+    mode: TimeMode,
+    ticketOnly: boolean,
+    minimum: number,
+    stationName: (id: string) => string
+): TrainInfo[] {
+    const { directs, alternatives, gains } = compareTrips(
+        direct,
+        groups,
+        time,
+        mode,
+        ticketOnly,
+        minimum
+    );
+    const rows: TrainInfo[] = alternatives.map((trip) => {
+        const { first, second, via, start, end, wait, reach } = trip;
+        if (!second || !via) throw new Error('Missing transfer leg');
+        return {
+            trainNo: [first.trainNo, via, second.trainNo].join(':'),
+            trainType: first.trainType,
+            direction: first.direction,
+            originStation: first.originStation,
+            destinationStation: second.destinationStation,
+            departureTime: clock(start),
+            arrivalTime: clock(end),
+            status: 'unknown',
+            transfer: {
+                first,
+                second,
+                via: stationName(via),
+                wait,
+                reach: clock(reach),
+                leave: clock(reach + wait),
+                gain: gains(trip),
+            },
+        };
+    });
+    if (rows.length === 3 && directs.length) rows.pop();
+    return [...rows, ...directs.map((trip) => trip.first)].slice(0, 3);
 }

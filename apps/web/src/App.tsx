@@ -53,6 +53,7 @@ const EMPTY_TIME_SELECTION: TimeSelection = {
 };
 const NATIVE_SPLASH_HIDE_FALLBACK_MS = 240;
 const SHARE_MESSAGE_FORMAT_KEY = 'ontrack_share_message_format';
+const TRANSFER_KEY = 'ontrack_transfer_minutes';
 const ELECTRONIC_TICKET_ONLY_KEY = 'ontrack_electronic_ticket_only';
 const APPEARANCE_MODE_KEY = 'ontrack_appearance';
 const LEGACY_DARK_MODE_KEY = 'ontrack_dark_mode';
@@ -147,6 +148,11 @@ function App() {
     const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(
         getStoredAppearanceMode
     );
+    const [transferMinutes, setTransferMinutes] = useState(() => {
+        if (transferScenario()) return 5;
+        const stored = Number(window.localStorage.getItem(TRANSFER_KEY));
+        return [5, 10, 15, 20, 30, 45, 60].includes(stored) ? stored : 0;
+    });
     const [electronicTicketOnly, setElectronicTicketOnly] = useState(false);
     const [shareMessageTemplate, setShareMessageTemplate] = useState(
         getDefaultShareMessageTemplate('zh-TW')
@@ -362,6 +368,7 @@ function App() {
         scheduleTime,
         timeSelection.mode,
         electronicTicketOnly,
+        transferMinutes,
     ].join('-');
     const selectedTrain =
         selectedTrainState?.scheduleKey === scheduleSelectionKey
@@ -472,6 +479,15 @@ function App() {
                     </section>
 
                     <TrainBoardingPanel
+                        transferMinutes={transferMinutes}
+                        onTransferMinutes={(value) => {
+                            setTransferMinutes(value);
+                            if (!isShowcaseMode())
+                                window.localStorage.setItem(
+                                    TRANSFER_KEY,
+                                    String(value)
+                                );
+                        }}
                         stations={stations}
                         canLoadSchedule={canLoadSchedule}
                         originId={originId}
