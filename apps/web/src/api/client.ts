@@ -12,6 +12,7 @@ import type { TranslationKey } from '../i18n/translations';
 import type { TranslationParams } from '../i18n/types';
 import { usesNativeUI } from '../native/platform';
 import type { ScheduleResponse, Station } from '../types';
+import { normalizeSchedule } from './schedule';
 
 // In-flight request cache to prevent duplicate simultaneous requests
 const inflightRequests = new Map<string, Promise<unknown>>();
@@ -92,9 +93,7 @@ async function fetchJson<T>(url: string, retryCount = 0): Promise<T> {
                     `Rate limited (429). Retrying in ${delay}ms (attempt ${retryCount + 1}/3)`
                 );
                 await new Promise((resolve) => setTimeout(resolve, delay));
-                // Clear cache before retry
-                inflightRequests.delete(cacheKey);
-                return fetchJson<T>(url, retryCount + 1);
+                return await fetchJson<T>(url, retryCount + 1);
             }
 
             if (!response.ok) {
@@ -106,7 +105,7 @@ async function fetchJson<T>(url: string, retryCount = 0): Promise<T> {
                 );
             }
 
-            return response.json();
+            return await response.json();
         } finally {
             // Clean up cache after request completes (success or failure)
             inflightRequests.delete(cacheKey);
@@ -251,8 +250,9 @@ export const api = {
         if (options.connections) params.append('connections', '1');
         if (options.refreshLive) params.append('refreshLive', '1');
 
-        return fetchJson<ScheduleResponse>(
+        const schedule = await fetchJson<ScheduleResponse>(
             apiUrl(`/api/schedule?${params.toString()}`)
         );
+        return normalizeSchedule(schedule, origin, dest, date);
     },
 };

@@ -1,6 +1,8 @@
 import type { TrainInfo } from './types';
 
-export function isJourneyCancelled(train: TrainInfo): boolean {
+export function isJourneyCancelled(
+    train: Partial<Pick<TrainInfo, 'status' | 'suspension'>>
+): boolean {
     return (
         train.status === 'cancelled' ||
         ['full', 'origin-stop', 'destination-stop'].includes(

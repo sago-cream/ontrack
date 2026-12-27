@@ -45,6 +45,8 @@ export interface ConnectionTrain extends Pick<
     TrainInfo,
     'trainNo' | 'trainType' | 'direction' | 'delay' | 'terminusId' | 'stopIds'
 > {
+    status?: TrainInfo['status'];
+    suspension?: TrainInfo['suspension'];
     anchor: string;
     calls: [string, string, number?, number?][];
 }
