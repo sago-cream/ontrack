@@ -127,29 +127,11 @@
     justify-content: center;
 }
 
-.primaryCta {
-    display: inline-flex;
-    min-height: var(--space-10);
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    border-radius: var(--radius-lg);
-    padding: var(--space-3) var(--space-5);
-    background: var(--color-primary);
-    color: var(--color-primary-contrast);
-    font-size: var(--text-sm);
-    font-weight: var(--font-bold);
-    text-decoration: none;
-    box-shadow: var(--shadow-surface-hover);
-    transition: transform var(--motion-fast) var(--ease-out);
-}
-
 .secondaryCta {
     background: var(--color-bg-light);
     transition: transform var(--motion-fast) var(--ease-out);
 }
 
-.primaryCta:active,
 .secondaryCta:active {
     transform: scale(0.96);
 }

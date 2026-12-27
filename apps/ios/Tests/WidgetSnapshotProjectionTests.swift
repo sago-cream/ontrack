@@ -1,8 +1,7 @@
 import Foundation
 
-@main
 enum WidgetSnapshotProjectionTests {
-    static func main() {
+    static func run() {
         keepsFreshLiveStatusAndAdjustedShareText()
         removesExpiredLiveStatusBeforeProjection()
         ignoresCancelledRecommendedTrains()

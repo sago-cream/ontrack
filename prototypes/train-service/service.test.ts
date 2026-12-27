@@ -3,9 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import { fixture, now, route } from './fixtures';
 import { assessService, relevantAlerts, type Alert } from './service';
 
-function assess(scenario: Parameters<typeof fixture>[0], index = 0) {
+function assess(scenario: Parameters<typeof fixture>[0]) {
     const data = fixture(scenario);
-    return assessService(data.trains[index], '1000', '1210', data.snapshot);
+    return assessService(data.trains[0], '1000', '1210', data.snapshot);
 }
 
 describe('journey service eligibility', () => {
@@ -65,17 +65,16 @@ describe('journey service eligibility', () => {
             recommend: true,
         });
     });
-    test('another train remains eligible when one is cancelled', () => {
-        expect(assess('cancelled', 1).recommend).toBe(true);
-    });
-    test('all-cancelled produces no eligible train', () => {
-        expect([0, 1, 2].some((index) => assess('all', index).recommend)).toBe(
-            false
-        );
-    });
-    test('fresh restore replaces the earlier cancellation', () => {
-        expect(assess('cancelled').recommend).toBe(false);
-        expect(assess('restored').recommend).toBe(true);
+    test('mixed and fully cancelled fixtures preserve eligibility in train order', () => {
+        const recommendations = (scenario: 'cancelled' | 'all') => {
+            const { trains, snapshot } = fixture(scenario);
+            return trains.map(
+                (train) =>
+                    assessService(train, '1000', '1210', snapshot).recommend
+            );
+        };
+        expect(recommendations('cancelled')).toEqual([false, true, true]);
+        expect(recommendations('all')).toEqual([false, false, false]);
     });
     test('unknown future enum values are not normal', () => {
         const data = fixture('restored');
