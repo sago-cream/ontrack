@@ -20,7 +20,7 @@ if [[ "${1:-}" == --prepared ]]; then
     case "$sdk" in
         24) ;; # The broadcast barrier is unavailable on Nougat.
         36)
-            # Keep Google services from syncing during the offline showcase tests.
+            # Keep the showcase offline while system apps finish booting.
             timeout 15s adb shell svc wifi disable
             timeout 15s adb shell svc data disable
             timeout 180s adb shell am wait-for-broadcast-barrier --flush-broadcast-loopers

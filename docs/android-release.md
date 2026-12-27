@@ -43,7 +43,7 @@ The release additions follow the ColorInvo “ci andriod” task:
 - CI uses an AOSP API 24 emulator with checksum-pinned WebView 119 because its
   factory browser is too old for Next.js. The replacement comes from the official
   AOSP repository and uses AOSP's public emulator test certificate. API 36 uses
-  the stock Google APIs image. UI tests require WebView 111+ and have bounded
+  the stock AOSP image to keep Google service sync out of offline UI tests. UI tests require WebView 111+ and have bounded
   timeouts; these CI prerequisites do not change release signing credentials.
 
 ## Local preparation
