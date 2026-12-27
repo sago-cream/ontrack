@@ -581,11 +581,6 @@ struct ContentView: View {
             }
             .font(OnTrackFont.metadata)
             .foregroundStyle(OnTrackTheme.dimText)
-            if includeTransfers {
-                Text(filterDescription)
-                    .font(OnTrackFont.caption)
-                    .foregroundStyle(OnTrackTheme.dimText)
-            }
             TrainListView(
                 trains: trains, selectedTrain: selectedTrain, isLoading: isLoadingSchedule,
                 canLoadSchedule: canLoadSchedule, usePlainEmptyState: true,
@@ -594,17 +589,6 @@ struct ContentView: View {
             )
         }
         .padding(.vertical, 1)
-    }
-
-    private var filterDescription: String {
-        if schedule != nil && (schedule?.connections == nil || schedule?.connections?.failed == true) {
-            return isZh ? "暫無轉乘資料" : "Transfer data unavailable"
-        }
-        if schedule?.connections?.limited == true {
-            return isZh ? "僅查詢部分轉乘站" : "Limited transfer stations"
-        }
-        let latest = timeSelection.mode == .arrival || timeSelection.mode == .lastTrain
-        return latest ? (isZh ? "最晚出發優先" : "Latest departure") : (isZh ? "最早抵達優先" : "Earliest arrival")
     }
 
     private func loadSchedule(refreshLive: Bool = false) async {
