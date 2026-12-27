@@ -416,3 +416,62 @@ test('live refresh follows Taipei weekday and weekend windows', () => {
     expect(due('2026-07-04T17:10')).toBeFalse();
     expect(due('2026-07-04T17:30')).toBeTrue();
 });
+
+test('scheduled refresh uses the Taipei date and hour for demand and budget even when delivered later', async () => {
+    const hours: number[] = [];
+    const budgets: unknown[][] = [];
+    const env = {
+        DB: {
+            prepare(sql: string) {
+                return {
+                    bind(...args: unknown[]) {
+                        return {
+                            async first() {
+                                if (!sql.includes('route_time_interest'))
+                                    return null;
+                                if (sql.includes('taipei_hour'))
+                                    hours.push(Number(args[0]));
+                                return { present: 1 };
+                            },
+                            async run() {
+                                budgets.push(args);
+                                return { meta: { changes: 0 } };
+                            },
+                        };
+                    },
+                };
+            },
+        },
+    } as unknown as Env;
+    const fetch = spyOn(globalThis, 'fetch').mockRejectedValue(
+        new Error('unexpected network')
+    );
+    try {
+        for (const at of [
+            '2026-07-05T23:00',
+            '2026-07-06T00:00',
+            '2026-07-06T07:10',
+            '2026-07-06T14:10',
+        ]) {
+            const { ctx, waitUntilCalls } = createContext();
+            await worker.scheduled(
+                {
+                    cron: '*/10 * * * *',
+                    scheduledTime: Date.parse(at + '+08:00'),
+                } as ScheduledController,
+                env,
+                ctx
+            );
+            await Promise.all(waitUntilCalls);
+        }
+        expect(hours).toEqual([23, 0, 7]);
+        expect(budgets.map((args) => args[0])).toEqual([
+            'live-board:background:2026-07-05',
+            'live-board:background:2026-07-06',
+            'live-board:background:2026-07-06',
+        ]);
+        expect(fetch).not.toHaveBeenCalled();
+    } finally {
+        fetch.mockRestore();
+    }
+});
