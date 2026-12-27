@@ -565,9 +565,19 @@ struct ContentView: View {
             HStack {
                 Text(includeTransfers ? (isZh ? "選擇行程" : "Routes") : AppText.selectTrain)
                 Spacer()
-                Toggle(isZh ? "包含轉乘" : "Include transfers", isOn: $includeTransfers)
-                    .fixedSize()
-                    .tint(OnTrackTheme.primary)
+                let label = isZh ? "包含轉乘" : "Include transfers"
+                Button { includeTransfers.toggle() } label: {
+                    HStack(spacing: OnTrackTheme.space2) {
+                        Text(label)
+                        Toggle(label, isOn: .constant(includeTransfers))
+                            .labelsHidden()
+                            .tint(OnTrackTheme.primary)
+                            .allowsHitTesting(false)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityRepresentation { Toggle(label, isOn: $includeTransfers) }
             }
             .font(OnTrackFont.metadata)
             .foregroundStyle(OnTrackTheme.dimText)
@@ -1770,7 +1780,7 @@ private struct TrainCard: View {
 
     private func transferSummary(_ change: TrainTransfer) -> some View {
         let station = Text(isZh ? "於\(change.via)轉乘" : "Change at \(change.via)")
-        let arrow = Image(systemName: "arrow.right").accessibilityHidden(true)
+        let arrow = Image(decorative: "LucideArrowRight").accessibilityHidden(true)
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: OnTrackTheme.space1) {
                 identifier(change.first)
@@ -1919,8 +1929,8 @@ private struct TransferLegView: View {
                 if let stops, !stops.isEmpty {
                     Button { showStops.toggle() } label: {
                         HStack(spacing: OnTrackTheme.space1) {
-                            Image(systemName: showStops ? "chevron.down" : "chevron.right")
-                                .frame(width: 12)
+                            Image(decorative: "LucideChevronRight")
+                                .rotationEffect(.degrees(showStops ? 90 : 0))
                                 .accessibilityHidden(true)
                             Text(stopSummary(stops))
                         }
@@ -1930,7 +1940,8 @@ private struct TransferLegView: View {
                     .buttonStyle(.plain)
                     .accessibilityValue(showStops ? (isZh ? "已展開" : "Expanded") : (isZh ? "已收合" : "Collapsed"))
                     if showStops {
-                        Text(stops.joined(separator: " → "))
+                        stopList(stops)
+                            .accessibilityLabel(stops.joined(separator: ", "))
                             .padding(.bottom, OnTrackTheme.space2)
                             .allowsHitTesting(false)
                     }
@@ -1966,12 +1977,13 @@ private struct TransferLegView: View {
         .padding(.leading, Self.inset)
         .background(alignment: .leading) {
             GeometryReader { proxy in
-                rail.frame(height: proxy.size.height / 2)
-                    .offset(y: first ? proxy.size.height / 2 : 0)
-                Circle()
-                    .fill(OnTrackTheme.panel)
-                    .overlay(Circle().strokeBorder(OnTrackTheme.primary, lineWidth: 2))
-                    .frame(width: 12, height: 12)
+                let center = proxy.size.height / 2
+                let radius: CGFloat = 6
+                rail.frame(height: max(0, center - radius))
+                    .offset(y: first ? center + radius : 0)
+                Image(decorative: "LucideCircle")
+                    .foregroundStyle(OnTrackTheme.primary)
+                    .accessibilityHidden(true)
                     .position(x: Self.railAxis, y: proxy.size.height / 2)
             }
         }
@@ -1983,6 +1995,12 @@ private struct TransferLegView: View {
         Rectangle().fill(OnTrackTheme.primary).frame(width: Self.railWidth)
             .offset(x: Self.railAxis - Self.railWidth / 2)
             .allowsHitTesting(false)
+    }
+
+    private func stopList(_ stops: [String]) -> Text {
+        stops.dropFirst().reduce(Text(stops.first ?? "")) { result, stop in
+            Text("\(result) \(Image(decorative: "LucideArrowRight")) \(stop)")
+        }
     }
 
     private func stopSummary(_ stops: [String]?) -> String {
@@ -2288,7 +2306,8 @@ private struct TrainBoardingPanel: View {
     private var shareCard: some View {
         HStack(spacing: OnTrackTheme.space3) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(boardingSummary)
+                boardingSummary
+                    .accessibilityLabel(summaryLabel)
                     .font(OnTrackFont.control)
                     .foregroundStyle(selectedTrain == nil ? OnTrackTheme.dimText : OnTrackTheme.text)
                     .lineLimit(selectedTrain?.transfer == nil ? 1 : nil)
@@ -2317,15 +2336,18 @@ private struct TrainBoardingPanel: View {
         .onTrackPanelSurface(cornerRadius: OnTrackTheme.radiusPanel, castsShadow: false)
     }
 
-    private var boardingSummary: String {
+    private var summaryLabel: String {
         if let train = selectedTrain, let change = train.transfer {
             return "\(change.via) \(change.reach) → \(change.leave) · \(train.arrivalTime) \(change.second.destinationStation)"
         }
-        if let message, !message.isEmpty {
-            return message
-        }
+        return message ?? (canLoadSchedule ? (AppLanguageSetting.current.isZh ? "選擇行程後即可分享" : "Select a journey to share") : AppText.chooseRoute)
+    }
 
-        return canLoadSchedule ? (AppLanguageSetting.current.isZh ? "選擇行程後即可分享" : "Select a journey to share") : AppText.chooseRoute
+    private var boardingSummary: Text {
+        if let train = selectedTrain, let change = train.transfer {
+            return Text("\(change.via) \(change.reach) \(Image(decorative: "LucideArrowRight")) \(change.leave) · \(train.arrivalTime) \(change.second.destinationStation)")
+        }
+        return Text(summaryLabel)
     }
 
     private func panelSectionHeader(_ title: String) -> some View {
