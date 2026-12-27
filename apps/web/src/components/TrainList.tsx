@@ -446,7 +446,32 @@ export function TrainList({
         transferMinutes,
         stationName,
     ]);
+    // A refresh should never expand a card the rider explicitly closed.
+    const clearedFor = useRef<string | null>(null);
+    const searchKey = [
+        timeMode,
+        timeMode === 'now' ? '' : time,
+        transferMinutes,
+        electronicTicketOnly,
+    ].join(':');
     useEffect(() => {
+        function clearSelection(event: MouseEvent) {
+            if (
+                !(event.target instanceof Element) ||
+                event.target.closest(
+                    '.train-card,.train-boarding-summary,button,a,label,input,select,[role="dialog"],[role="button"]'
+                )
+            )
+                return;
+            clearedFor.current = searchKey;
+            selectionRef.current.onSelect(null);
+        }
+        document.addEventListener('click', clearSelection);
+        return () => document.removeEventListener('click', clearSelection);
+    }, [searchKey]);
+    useEffect(() => {
+        if (clearedFor.current === searchKey) return;
+        clearedFor.current = null;
         const selected =
             displayTrains.find(
                 (train) =>
@@ -454,7 +479,7 @@ export function TrainList({
                     canBoardTrain(train)
             ) ?? recommendedTrain;
         selectionRef.current.onSelect(selected);
-    }, [displayTrains, recommendedTrain]);
+    }, [displayTrains, recommendedTrain, searchKey]);
 
     useEffect(() => {
         if (!isAndroid() || loading || error) return;
@@ -600,6 +625,7 @@ export function TrainList({
                                 disabled={cancelled}
                                 onClick={() => {
                                     selectionFeedback();
+                                    clearedFor.current = null;
                                     onSelect(trainData);
                                 }}
                                 aria-pressed={isSelected}

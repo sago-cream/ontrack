@@ -108,7 +108,7 @@ export function TrainBoardingPanel({
             ? `${transfer.via} ${transfer.reach} → ${transfer.leave} · ${activeTrain.arrivalTime} ${destName}`
             : (shareMessage ??
               (canLoadSchedule
-                  ? t('train.noTrainsAvailable')
+                  ? t('train.selectToShare')
                   : t('app.selectRoute')));
 
     const handleShare = async () => {

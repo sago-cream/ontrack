@@ -231,6 +231,7 @@ export const translations = {
         'train.coastLine': '海線',
         'train.noTrainsAvailable': '查無可搭乘班次',
         'train.refreshLiveStatus': '更新即時狀態',
+        'train.selectToShare': '選擇行程後即可分享',
         'train.shareInfo': '分享資訊',
 
         'error.failedToLoadSchedule': '無法取得時刻表',
@@ -494,6 +495,7 @@ export const translations = {
         'train.coastLine': 'Coast Line',
         'train.noTrainsAvailable': 'No trains available',
         'train.refreshLiveStatus': 'Refresh live status',
+        'train.selectToShare': 'Select a journey to share',
         'train.shareInfo': 'Share info',
 
         'error.failedToLoadSchedule': 'Failed to load schedule',
