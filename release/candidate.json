@@ -3,6 +3,6 @@
     "version": "0.6.0",
     "previousVersion": "0.5.3",
     "previousSha": "d28d8ef3628626ef237a9866ffdc50d07189a5d5",
-    "changesThroughSha": "d77c3abda05ae8af25d7bb928fab80ed0bc4559e",
+    "changesThroughSha": "f61310cda9bb08df05f41837ef0a3b18151beb93",
     "platforms": ["worker", "ios"]
 }
