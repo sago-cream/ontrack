@@ -95,35 +95,6 @@
     .transfer-filter .label-dim {
         font-size: var(--text-xs);
     }
-}
-.transfer-filter:has(input:checked)
-    ~ .train-list-container
-    .train-card-separator {
-    flex: 1 1 auto;
-}
-.transfer-filter:has(input:checked)
-    ~ .train-list-container
-    .train-card-time-cell {
-    width: auto;
-}
-.transfer-filter:has(input:checked)
-    ~ .train-list-container
-    .train-card-trip-time {
-    white-space: nowrap;
-}
-@media (max-width: 365px) {
-    .transfer-filter:has(input:checked) ~ .train-list-container .train-card {
-        padding-inline: var(--space-3);
-        --train-card-side-column: 84px;
-    }
-    .transfer-filter:has(input:checked)
-        ~ .train-list-container
-        .train-card-identifier,
-    .transfer-filter:has(input:checked)
-        ~ .train-list-container
-        .train-card-route {
-        font-size: var(--text-xs);
-    }
     .train-boarding-summary:has(.transfer-summary) {
         padding-left: var(--space-3);
     }
@@ -142,37 +113,4 @@
     flex-basis: 100%;
     text-align: center;
     font-weight: var(--font-medium);
-}
-.transfer-steps {
-    grid-column: 1/-1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding-top: var(--space-2);
-    margin-top: var(--space-1);
-    border-top: 1px solid var(--color-border);
-    font-size: var(--text-sm);
-    font-weight: var(--font-medium);
-    font-variant-numeric: tabular-nums;
-}
-.transfer-steps span:nth-child(2) {
-    color: var(--color-text-dim);
-}
-.transfer-card .train-card-identifier,
-.transfer-card .train-card-route {
-    overflow: visible;
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-.train-card.transfer-card {
-    height: auto;
-    grid-template-rows: var(--space-6) minmax(var(--space-6), auto) auto;
-}
-@media (max-width: 365px) {
-    .transfer-mocks,
-    .transfer-steps,
-    .transfer-card .train-card-price {
-        font-size: var(--text-xs);
-    }
 }

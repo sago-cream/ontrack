@@ -60,7 +60,9 @@ export function TransferFare({
     if (value === null) return <>{en ? 'No fare data' : '票價未提供'}</>;
     return (
         <>
-            {en ? '2 fares' : '兩段'} NT${value.toLocaleString('en-US')}
+            <span title={en ? 'Total for both legs' : '兩段票價合計'}>
+                NT${value.toLocaleString('en-US')}
+            </span>
         </>
     );
 }

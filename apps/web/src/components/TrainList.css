@@ -272,3 +272,57 @@
     color: var(--color-text);
     font-weight: var(--font-semibold);
 }
+
+/* Transfers keep the direct fare and train columns, adding one row for the change. */
+.train-card.transfer-card {
+    height: auto;
+    min-height: calc(
+        var(--train-card-height) + var(--space-6) + var(--train-card-row-gap)
+    );
+    grid-template-rows: var(--space-6) minmax(var(--space-6), auto) minmax(
+            var(--space-6),
+            auto
+        );
+}
+.transfer-card .train-card-info,
+.train-card-change {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex-wrap: wrap;
+}
+.transfer-card .train-card-route {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.transfer-card .train-card-identifier {
+    overflow: visible;
+}
+.train-card-change,
+.train-card-wait,
+.train-card-arrow {
+    font-size: var(--text-xs);
+    line-height: var(--space-4);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-dim);
+}
+.train-card-change {
+    grid-area: 3 / 1;
+}
+.train-card-wait {
+    grid-area: 3 / 2;
+    text-align: right;
+}
+@media (max-width: 374px) {
+    .train-card {
+        --train-card-side-column: 72px;
+        --train-card-time-column: 48px;
+        --train-card-trip-column: 56px;
+        padding-inline: var(--space-3);
+    }
+    .transfer-card .train-card-identifier,
+    .transfer-card .train-card-route {
+        font-size: var(--text-xs);
+    }
+}

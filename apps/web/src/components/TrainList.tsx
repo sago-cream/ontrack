@@ -75,6 +75,24 @@ function getTrainTypeEmphasis(trainType: string): TrainTypeEmphasis {
     return 'neutral';
 }
 
+function TrainIdentifier({
+    train,
+    language,
+}: {
+    train: TrainInfo;
+    language: string;
+}) {
+    const emphasis = getTrainTypeEmphasis(train.trainType);
+    return (
+        <span className='train-card-identifier'>
+            <span className={`train-card-type train-card-type-${emphasis}`}>
+                {parseTrainType(train.trainType, language)}
+            </span>{' '}
+            {train.trainNo}
+        </span>
+    );
+}
+
 /** Add minutes to a HH:mm time string */
 export function addMinutes(time: string, minutes: number): string {
     const [h, m] = time.split(':').map(Number);
@@ -526,28 +544,6 @@ export function TrainList({
                         const trainData = train as TrainInfo;
                         const change = train.transfer;
                         const en = language === 'en';
-                        const legLabel = (leg: TrainInfo) =>
-                            parseTrainType(leg.trainType, language) +
-                            ' ' +
-                            leg.trainNo;
-                        const route = change
-                            ? `${legLabel(change.first)} → ${legLabel(change.second)}`
-                            : '';
-                        const wait = change
-                            ? en
-                                ? `${change.via} · ${change.wait}m`
-                                : `${change.via} ${change.wait} 分`
-                            : '';
-                        const off = change
-                            ? en
-                                ? 'Get off ' + change.reach
-                                : change.reach + ' 下車'
-                            : '';
-                        const board = change
-                            ? en
-                                ? 'Board ' + change.leave
-                                : change.leave + ' 上車'
-                            : '';
                         const cancelled = isJourneyCancelled(trainData);
                         const isSelected =
                             !cancelled && trainData.trainNo === selectedTrainNo;
@@ -560,9 +556,6 @@ export function TrainList({
                         const trainType = parseTrainType(
                             trainData.trainType,
                             language
-                        );
-                        const trainTypeEmphasis = getTrainTypeEmphasis(
-                            trainData.trainType
                         );
                         const price = formatPrice(trainData.price);
                         const tripLine =
@@ -688,30 +681,58 @@ export function TrainList({
                                     )}
                                 </span>
                                 <div className='train-card-info'>
-                                    {change ? (
-                                        <span className='train-card-identifier'>
-                                            {route}
-                                        </span>
-                                    ) : (
-                                        <span className='train-card-identifier'>
+                                    <TrainIdentifier
+                                        train={change?.first ?? train}
+                                        language={language}
+                                    />
+                                    {change && (
+                                        <>
                                             <span
-                                                className={`train-card-type train-card-type-${trainTypeEmphasis}`}
+                                                className='train-card-arrow'
+                                                aria-hidden='true'
                                             >
-                                                {trainType}
-                                            </span>{' '}
-                                            {trainData.trainNo}
-                                        </span>
-                                    )}{' '}
+                                                →
+                                            </span>
+                                            <TrainIdentifier
+                                                train={change.second}
+                                                language={language}
+                                            />
+                                        </>
+                                    )}
                                 </div>
                                 <span className='train-card-route'>
-                                    {change ? wait : tripLine}
+                                    {change
+                                        ? en
+                                            ? 'Via ' + change.via
+                                            : change.via + '轉乘'
+                                        : tripLine}
                                 </span>
                                 {change && (
-                                    <span className='transfer-steps'>
-                                        <span>{off}</span>
-                                        <span aria-hidden='true'>→</span>
-                                        <span>{board}</span>
-                                    </span>
+                                    <>
+                                        <span className='train-card-change'>
+                                            <span>
+                                                {en
+                                                    ? 'Off ' + change.reach
+                                                    : change.reach + ' 下車'}
+                                            </span>
+                                            <span
+                                                className='train-card-arrow'
+                                                aria-hidden='true'
+                                            >
+                                                →
+                                            </span>
+                                            <span>
+                                                {en
+                                                    ? 'Board ' + change.leave
+                                                    : change.leave + ' 上車'}
+                                            </span>
+                                        </span>
+                                        <span className='train-card-wait'>
+                                            {en
+                                                ? `${change.wait} min wait`
+                                                : `等 ${change.wait} 分`}
+                                        </span>
+                                    </>
                                 )}
                             </button>
                         );
