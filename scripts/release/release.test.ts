@@ -555,31 +555,23 @@ describe('production verification and rollback', () => {
             })
         ).toBe(true);
     });
-    test('a failed deploy or smoke check rolls back, while dry-run failure cannot mutate production', async () => {
-        const calls: string[] = [];
-        await expect(
-            deploymentTransaction(
-                (op) => {
-                    calls.push(op);
-                },
-                async () => {
-                    throw new Error('empty routes');
-                }
-            )
-        ).rejects.toThrow('empty routes');
-        expect(calls).toEqual(['dry-run', 'deploy', 'rollback']);
-        calls.length = 0;
-        await expect(
-            deploymentTransaction(
-                (op) => {
-                    calls.push(op);
-                    throw new Error('invalid config');
-                },
-                async () => {}
-            )
-        ).rejects.toThrow('invalid config');
-        expect(calls).toEqual(['dry-run']);
-    });
+    for (const [failure, expected] of Object.entries({
+        'dry-run': ['dry-run'],
+        'deploy': ['dry-run', 'deploy', 'rollback'],
+        'smoke': ['dry-run', 'deploy', 'smoke', 'rollback'],
+    })) {
+        test(`handles ${failure} failure at the correct rollback boundary`, async () => {
+            const calls: string[] = [];
+            const record = (step: string) => {
+                calls.push(step);
+                if (step === failure) throw new Error(`failed ${step}`);
+            };
+            await expect(
+                deploymentTransaction(record, async () => record('smoke'))
+            ).rejects.toThrow(`failed ${failure}`);
+            expect(calls).toEqual(expected);
+        });
+    }
     test('changing the D1 identifier or removing a secret is detected', () => {
         const before = [
             { name: 'DB', type: 'd1', id: 'fixture-db' },
@@ -604,12 +596,9 @@ describe('production verification and rollback', () => {
             () => 'secret-fixture',
             fake(() => response({ secret: 'private-provider-detail' }, 403))
         );
-        try {
-            await api.list('/v1/builds');
-            throw new Error('Expected failure');
-        } catch (error) {
-            expect(String(error)).not.toContain('private-provider-detail');
-            expect(String(error)).not.toContain('secret-fixture');
-        }
+        const request = api.list('/v1/builds');
+        await expect(request).rejects.toThrow('HTTP 403');
+        await expect(request).rejects.not.toThrow('private-provider-detail');
+        await expect(request).rejects.not.toThrow('secret-fixture');
     });
 });
