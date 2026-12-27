@@ -97,11 +97,20 @@ struct TrainInfo: Decodable, Identifiable {
     let departureTime: String
     let arrivalTime: String
     let tripLine: Int?
-    let price: Int?
+    var price: Int?
     let delay: Int?
     let status: TrainStatus
     var suspension: String? = nil
     var suspendedStations: [String]? = nil
+
+    var terminusId: String? = nil
+    var transfer: TrainTransfer? = nil
+    var splitFare = false
+
+    private enum CodingKeys: String, CodingKey {
+        case trainNo, trainType, direction, originStation, destinationStation, departureTime, arrivalTime
+        case tripLine, price, delay, status, suspension, suspendedStations, terminusId
+    }
 
     var isCancelled: Bool {
         status == .cancelled || ["full", "origin-stop", "destination-stop"].contains(suspension ?? "")
@@ -128,6 +137,26 @@ struct TrainInfo: Decodable, Identifiable {
     }
 }
 
+extension TrainInfo {
+    init(from decoder: Decoder) throws {
+        let row = try decoder.container(keyedBy: CodingKeys.self)
+        trainNo = try row.decode(String.self, forKey: .trainNo)
+        trainType = try row.decode(String.self, forKey: .trainType)
+        direction = try row.decode(Int.self, forKey: .direction)
+        originStation = try row.decode(String.self, forKey: .originStation)
+        destinationStation = try row.decode(String.self, forKey: .destinationStation)
+        departureTime = (try? row.decode(String.self, forKey: .departureTime)) ?? "--:--"
+        arrivalTime = (try? row.decode(String.self, forKey: .arrivalTime)) ?? "--:--"
+        tripLine = try? row.decode(Int.self, forKey: .tripLine)
+        price = (try? row.decode(Int.self, forKey: .price)).flatMap { $0 >= 0 ? $0 : nil }
+        delay = (try? row.decode(Int.self, forKey: .delay)).flatMap { (0..<1440).contains($0) ? $0 : nil }
+        status = (try? row.decode(TrainStatus.self, forKey: .status)) ?? .unknown
+        suspension = try? row.decode(String.self, forKey: .suspension)
+        suspendedStations = try? row.decode([String].self, forKey: .suspendedStations)
+        terminusId = try? row.decode(String.self, forKey: .terminusId)
+    }
+}
+
 enum TrainStatus: String, Decodable {
     case onTime = "on-time"
     case delayed
@@ -141,6 +170,145 @@ struct ScheduleResponse: Decodable {
     let destination: Station
     let trains: [TrainInfo]
     let meta: ScheduleMeta?
+    var connections: TrainConnections? = nil
+    var journeyFares: JourneyFares? = nil
+}
+
+// Decode optional planning data independently so an invalid transfer never hides direct services.
+extension ScheduleResponse {
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        date = try data.decode(String.self, forKey: .date)
+        origin = try data.decode(Station.self, forKey: .origin)
+        destination = try data.decode(Station.self, forKey: .destination)
+        let rows = try data.decode([ScheduleRow<TrainInfo>].self, forKey: .trains)
+        var services: [TrainInfo] = []
+        var indices: [String: Int] = [:]
+        for row in rows {
+            guard let train = row.value, train.canBoard || train.isCancelled,
+                  !train.trainNo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !train.trainType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            if let index = indices[train.id] {
+                if train.isCancelled { services[index] = train }
+            } else {
+                indices[train.id] = services.count
+                services.append(train)
+            }
+        }
+        trains = services
+        meta = try? data.decode(ScheduleMeta.self, forKey: .meta)
+        connections = try? data.decode(TrainConnections.self, forKey: .connections)
+        journeyFares = try? data.decode(JourneyFares.self, forKey: .journeyFares)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case date, origin, destination, trains, meta, connections, journeyFares
+    }
+}
+
+private struct ScheduleRow<Value: Decodable>: Decodable {
+    let value: Value?
+    init(from decoder: Decoder) {
+        value = try? Value(from: decoder)
+    }
+}
+
+struct JourneyFares: Decodable {
+    var km: Double? = nil
+    var local: Int? = nil
+    var express: Int? = nil
+}
+
+struct TrainConnections: Decodable {
+    let first: [ConnectionTrain]
+    let second: [ConnectionTrain]
+    var failed = false
+}
+
+extension TrainConnections {
+    private enum CodingKeys: String, CodingKey { case first, second, failed }
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        failed = (try? data.decode(Bool.self, forKey: .failed)) ?? false
+        first = try data.decode([ScheduleRow<ConnectionTrain>].self, forKey: .first).compactMap(\.value)
+        second = try data.decode([ScheduleRow<ConnectionTrain>].self, forKey: .second).compactMap(\.value)
+    }
+}
+
+struct ConnectionTrain: Decodable {
+    let trainNo: String
+    let trainType: String
+    let direction: Int
+    let anchor: String
+    let calls: [ConnectionCall]
+    var delay: Int? = nil
+    var terminusId: String? = nil
+    var stopIds: [String]? = nil
+    var status: TrainStatus? = nil
+    var suspension: String? = nil
+}
+
+extension ConnectionTrain {
+    private enum CodingKeys: String, CodingKey {
+        case trainNo, trainType, direction, anchor, calls, delay, terminusId, stopIds, status, suspension
+    }
+
+    init(from decoder: Decoder) throws {
+        let row = try decoder.container(keyedBy: CodingKeys.self)
+        trainNo = try row.decode(String.self, forKey: .trainNo)
+        trainType = try row.decode(String.self, forKey: .trainType)
+        direction = try row.decode(Int.self, forKey: .direction)
+        anchor = try row.decode(String.self, forKey: .anchor)
+        calls = try row.decode([ScheduleRow<ConnectionCall>].self, forKey: .calls).compactMap(\.value)
+        delay = (try? row.decode(Int.self, forKey: .delay)).flatMap { $0 >= 0 ? $0 : nil }
+        terminusId = try? row.decode(String.self, forKey: .terminusId)
+        stopIds = try? row.decode([String].self, forKey: .stopIds)
+        status = try? row.decode(TrainStatus.self, forKey: .status)
+        suspension = try? row.decode(String.self, forKey: .suspension)
+    }
+}
+
+struct ConnectionCall: Decodable {
+    let id: String
+    let time: String
+    let price: Int?
+    let km: Double?
+
+    init(_ id: String, _ time: String, _ price: Int? = nil, _ km: Double? = nil) {
+        self.id = id
+        self.time = time
+        self.price = price
+        self.km = km
+    }
+
+    // Worker tuples are [station ID, time] with optional price and distance in fixtures.
+    init(from decoder: Decoder) throws {
+        var row = try decoder.unkeyedContainer()
+        id = try row.decode(String.self)
+        time = try row.decode(String.self)
+        price = try? row.decodeIfPresent(Int.self)
+        km = try? row.decodeIfPresent(Double.self)
+    }
+}
+
+final class TrainTransfer: Sendable {
+    let first, second: TrainInfo
+    let viaId, via, reach, leave: String
+    let wait: Int
+    let firstStops, secondStops: [String]?
+
+    init(first: TrainInfo, second: TrainInfo, viaId: String, via: String, reach: String, leave: String,
+         wait: Int, firstStops: [String]?, secondStops: [String]?) {
+        self.first = first
+        self.second = second
+        self.viaId = viaId
+        self.via = via
+        self.reach = reach
+        self.leave = leave
+        self.wait = wait
+        self.firstStops = firstStops
+        self.secondStops = secondStops
+    }
 }
 
 struct ScheduleMeta: Decodable {
@@ -370,7 +538,7 @@ enum TrainDisplay {
         return result(displayTrains, candidates: Array(orderedTrains[nextCatchableIndex...]))
     }
 
-    private static func tripMinutes(departure: String, arrival: String) -> Int {
+    static func tripMinutes(departure: String, arrival: String) -> Int {
         var diff = timeToMinutes(arrival) - timeToMinutes(departure)
         if diff < 0 {
             diff += 24 * 60
@@ -746,8 +914,8 @@ enum AppText {
     static var trainFilters: String { isZh ? "列車篩選" : "Train filters" }
     static var electronicTicketOnly: String {
         isZh
-            ? "僅顯示電子票證適用列車"
-            : "Only show trains that accept electronic fare cards"
+            ? "使用電子票證（僅顯示可搭班次）"
+            : "Use a fare card (eligible trains only)"
     }
     static var arrivalOnlyMessageFormat: String { isZh ? "抵達時間" : "Arrival only" }
     static var routeArrivalMessageFormat: String { isZh ? "路線與抵達" : "Route and arrival" }
@@ -916,5 +1084,250 @@ enum AppText {
         return [status, "\(type) \(number)", "Departs \(departure)", "Arrives \(arrival)", "Duration \(duration)", price.map { "Fare \($0)" } ?? "", tripLine ?? "", delayText]
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
+    }
+}
+
+// TRA tariffs, shared with apps/web/src/fares.ts. Distances use tenths of a km;
+// rates are hundredths of a dollar per km. Round once per ticket component.
+private enum RailFare {
+    enum Kind {
+        case local, chu, express, card
+
+        init?(_ type: String) {
+            if type.contains("自強") || type.contains("普悠瑪") || type.contains("太魯閣") { self = .express }
+            else if type.contains("莒光") { self = .chu }
+            else if type.contains("區間") { self = .local }
+            else { return nil }
+        }
+
+        var rates: [Int] {
+            switch self {
+            case .local: [218, 192, 181, 153, 142]
+            case .chu: [261, 230, 217, 183, 170]
+            case .express: [339, 298, 281, 237, 220]
+            case .card: [218, 298, 281, 237, 220]
+            }
+        }
+
+        func amount(_ km: Double) -> Int {
+            var remaining = Int((km * 10).rounded())
+            var total = 0
+            for (width, rate) in zip([500, 500, 1000, 1000, Int.max], rates) {
+                let distance = min(width, remaining)
+                total += distance * rate
+                remaining -= distance
+                if remaining == 0 { break }
+            }
+            return (total + 500) / 1000
+        }
+    }
+
+    static func mainLine(_ ids: String...) -> Bool {
+        !ids.contains { id in
+            guard let code = Int(id) else { return false }
+            switch code {
+            case 1191...1194, 1201...1208, 3431...3436, 4271...4272, 7331...7336, 7361...7362: return true
+            default: return false
+            }
+        }
+    }
+
+    static func card(_ trains: [TrainInfo], fares: JourneyFares, main: Bool) -> Int? {
+        let kinds = trains.compactMap { Kind($0.trainType) }
+        guard kinds.count == trains.count, trains.allSatisfy(\.supportsElectronicTicket) else { return nil }
+        let express = kinds.contains(.express)
+        if express, let published = fares.express, published > 0 { return published }
+        let km = fares.km ?? 0
+        if let local = fares.local, local > 0,
+           !express || (km > 0 && km <= 50) || (main && local <= 109) { return local }
+        guard main, km > 0, km <= 10_000 else { return nil }
+        return (express ? Kind.card : Kind.local).amount(max(km, 10))
+    }
+
+    static func ticket(_ train: TrainInfo, main: Bool, firstKm: Double?, secondKm: Double?,
+                       firstPrice: Int?, secondPrice: Int?) -> TrainInfo {
+        guard let change = train.transfer else { return train }
+        var result = train
+        let first = change.first, second = change.second
+        let types = first.trainType + second.trainType
+        if main, first.direction == second.direction, let a = Kind(first.trainType), let b = Kind(second.trainType),
+           a != b, a == .local || b == .local, !types.contains("商務"), !types.contains("騰雲"),
+           let x = firstKm, let y = secondKm, x > 0, y > 0, x + y <= 10_000 {
+            result.price = x + y < 10 ? (a == .local ? b : a).amount(10) : a.amount(x) + b.amount(y)
+        } else if let left = firstPrice, let right = secondPrice, left > 0, right > 0, left <= Int.max - right {
+            result.price = left + right
+            result.splitFare = true
+        }
+        return result
+    }
+}
+
+extension TrainDisplay {
+    static func pricedTransfer(_ train: TrainInfo, firstSchedule: ScheduleResponse, secondSchedule: ScheduleResponse) -> TrainInfo {
+        guard let change = train.transfer, train.price == nil,
+              firstSchedule.destination.id == change.viaId, secondSchedule.origin.id == change.viaId,
+              firstSchedule.date == secondSchedule.date else { return train }
+        let main = RailFare.mainLine(firstSchedule.origin.id, change.viaId, secondSchedule.destination.id)
+        return RailFare.ticket(
+            train, main: main, firstKm: firstSchedule.journeyFares?.km, secondKm: secondSchedule.journeyFares?.km,
+            firstPrice: change.first.price ?? firstSchedule.trains.first { $0.id == change.first.id }?.price,
+            secondPrice: change.second.price ?? secondSchedule.trains.first { $0.id == change.second.id }?.price
+        )
+    }
+
+    private struct Leg {
+        let train: TrainInfo
+        let start, end: Int
+        var stopIds: [String]?
+        var km: Double?
+
+        init?(_ train: TrainInfo, stopIds: [String]? = nil, km: Double? = nil) {
+            let delay = train.delay ?? 0
+            guard train.canBoard, !train.trainNo.isEmpty, (0..<1440).contains(delay) else { return nil }
+            self.train = train
+            self.stopIds = stopIds
+            self.km = km
+            start = timeToMinutes(train.departureTime) + delay
+            end = timeToMinutes(train.arrivalTime) + delay
+            guard start < end, end < 1440 else { return nil }
+        }
+    }
+
+    private struct Journey {
+        let first: Leg
+        var second: Leg?
+        var viaId = ""
+        var start: Int { first.start }
+        var end: Int { second?.end ?? first.end }
+        var wait: Int { (second?.start ?? first.end) - first.end }
+    }
+
+    static func journeys(schedule: ScheduleResponse, stations: [Station], targetTime: String,
+                         timeMode: TimeMode, electronicTicketOnly: Bool, minimumWait: Int) -> DisplaySchedule {
+        let main = RailFare.mainLine(schedule.origin.id, schedule.destination.id)
+        var fares = schedule.journeyFares ?? JourneyFares()
+        if fares.local == nil {
+            fares.local = schedule.trains.first { $0.trainType.contains("區間") && ($0.price ?? 0) > 0 }?.price
+        }
+        var direct = schedule.trains
+        if electronicTicketOnly {
+            direct = direct.filter(\.supportsElectronicTicket).map { train in
+                var row = train
+                row.price = RailFare.card([train], fares: fares, main: main)
+                return row
+            }
+        }
+        guard minimumWait > 0 else {
+            return displaySchedule(trains: direct, targetTime: targetTime, timeMode: timeMode.scheduleMode)
+        }
+
+        let latest = timeMode == .arrival || timeMode == .lastTrain
+        let target = timeToMinutes(targetTime)
+        func eligible(_ trip: Journey) -> Bool {
+            timeMode == .arrival ? trip.end <= target : timeMode == .lastTrain || trip.start >= target
+        }
+        func precedes(_ a: Journey, _ b: Journey) -> Bool {
+            if latest && a.start != b.start { return a.start > b.start }
+            if a.end != b.end { return a.end < b.end }
+            if a.start != b.start { return a.start > b.start }
+            return a.wait > b.wait
+        }
+        let directs = direct.compactMap { train in Leg(train).map { Journey(first: $0) } }
+            .filter(eligible).sorted(by: precedes)
+        let names = Dictionary(stations.map { station in
+            let display = station.displayName
+            return (station.id, display.isEmpty ? station.name : display)
+        }, uniquingKeysWith: { first, _ in first })
+        let origin = schedule.origin.displayName
+        let destination = schedule.destination.displayName
+        func name(_ id: String) -> String { names[id] ?? id }
+
+        func legs(_ trains: [ConnectionTrain], first: Bool) -> [String: [Leg]] {
+            var result: [String: [Leg]] = [:]
+            for train in trains {
+                guard !train.trainNo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      !train.trainType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                for call in train.calls {
+                    guard !call.id.isEmpty, call.id != schedule.origin.id, call.id != schedule.destination.id else { continue }
+                    let row = TrainInfo(
+                        trainNo: train.trainNo, trainType: train.trainType, direction: train.direction,
+                        originStation: first ? origin : name(call.id),
+                        destinationStation: first ? name(call.id) : destination,
+                        departureTime: first ? train.anchor : call.time, arrivalTime: first ? call.time : train.anchor,
+                        tripLine: nil, price: call.price, delay: train.delay,
+                        status: train.status ?? (train.delay.map { $0 > 0 ? .delayed : .onTime } ?? .unknown),
+                        suspension: train.suspension, terminusId: train.terminusId
+                    )
+                    guard !electronicTicketOnly || row.supportsElectronicTicket,
+                          let leg = Leg(row, stopIds: train.stopIds, km: call.km) else { continue }
+                    result[call.id, default: []].append(leg)
+                }
+            }
+            return result
+        }
+
+        let connections = schedule.connections?.failed == true ? nil : schedule.connections
+        let inbound = legs(connections?.first ?? [], first: true)
+        let outbound = legs(connections?.second ?? [], first: false)
+        // Keep only the best interchange for each pair. A longer connection wins a timing tie.
+        var best: [String: Journey] = [:]
+        for via in inbound.keys.sorted() {
+            guard let next = outbound[via] else { continue }
+            let onward = next.sorted { $0.start < $1.start }
+            for a in inbound[via] ?? [] {
+                for b in onward {
+                    let wait = b.start - a.end
+                    if wait > 120 { break }
+                    guard wait >= minimumWait, a.train.id != b.train.id else { continue }
+                    let trip = Journey(first: a, second: b, viaId: via)
+                    guard eligible(trip) else { continue }
+                    if let baseline = directs.first, latest ? trip.start <= baseline.start : trip.end >= baseline.end { continue }
+                    let key = a.train.id + ":" + b.train.id
+                    if let existing = best[key], !precedes(trip, existing) { continue }
+                    best[key] = trip
+                }
+            }
+        }
+
+        var rows: [TrainInfo] = []
+        for journey in best.values.sorted(by: {
+            if precedes($0, $1) { return true }
+            if precedes($1, $0) { return false }
+            return ($0.first.train.id, $0.second?.train.id ?? "") < ($1.first.train.id, $1.second?.train.id ?? "")
+        }).prefix(directs.isEmpty ? 3 : 2) {
+            guard let second = journey.second else { continue }
+            let first = journey.first, via = journey.viaId
+            func stops(_ leg: Leg, reverse: Bool) -> [String]? {
+                guard let ids = leg.stopIds, let index = ids.firstIndex(of: via) else { return nil }
+                let names = ids[..<index].map(name)
+                return reverse ? Array(names.reversed()) : names
+            }
+            func clock(_ time: Int) -> String { String(format: "%02d:%02d", time / 60, time % 60) }
+            let transfer = TrainTransfer(
+                first: first.train, second: second.train, viaId: via, via: name(via),
+                reach: clock(first.end), leave: clock(second.start), wait: journey.wait,
+                firstStops: stops(first, reverse: false), secondStops: stops(second, reverse: true)
+            )
+            var row = TrainInfo(
+                trainNo: [first.train.id, via, second.train.id].joined(separator: ":"),
+                trainType: first.train.trainType, direction: first.train.direction,
+                originStation: first.train.originStation, destinationStation: second.train.destinationStation,
+                departureTime: clock(journey.start), arrivalTime: clock(journey.end),
+                tripLine: nil, price: nil, delay: nil, status: .unknown, transfer: transfer
+            )
+            let trains = [first.train, second.train]
+            if electronicTicketOnly {
+                row.price = RailFare.card(trains, fares: fares, main: main)
+            } else if main, first.train.direction == second.train.direction,
+                      trains.allSatisfy({ $0.trainType.contains("區間") }), let local = fares.local, local > 0 {
+                row.price = local
+            } else {
+                row = RailFare.ticket(row, main: main && RailFare.mainLine(via), firstKm: first.km, secondKm: second.km,
+                                      firstPrice: first.train.price, secondPrice: second.train.price)
+            }
+            rows.append(row)
+        }
+        rows += directs.prefix(3 - rows.count).map { $0.first.train }
+        return DisplaySchedule(trains: rows, recommendedTrain: rows.first)
     }
 }
