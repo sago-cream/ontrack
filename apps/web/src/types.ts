@@ -7,6 +7,7 @@ export interface Station {
 }
 
 export interface TrainInfo {
+    predictionDeadline?: number;
     terminusId?: string;
     stopIds?: string[]; // Ordered outward from the journey endpoint, including the interchange.
     transfer?: {

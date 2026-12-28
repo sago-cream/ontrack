@@ -1,5 +1,9 @@
 import type { TimeMode } from './components/TimeSelector';
-import { canBoardTrain, supportsElectronicTicket } from './trainEligibility';
+import {
+    canBoardTrain,
+    isJourneyCancelled,
+    supportsElectronicTicket,
+} from './trainEligibility';
 import type { ScheduleResponse, Station, TrainInfo } from './types';
 
 export const minimumWaitOptions = [5, 10, 15, 20, 30, 45, 60];
@@ -129,6 +133,7 @@ export function groupCalls(schedule: ScheduleResponse) {
         for (const { anchor, calls, ...train } of schedule.connections?.[
             side
         ] ?? []) {
+            if (isJourneyCancelled(train)) continue;
             for (const [id, time, price, fareKm] of calls) {
                 const group: Interchange = groups.get(id) ?? {
                     id,

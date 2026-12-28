@@ -90,7 +90,9 @@ export function TrainBoardingPanel({
                               ? t('train.delayedBy', {
                                     minutes: service.delay ?? 0,
                                 })
-                              : t('train.onTime'),
+                              : service.status === 'unknown'
+                                ? t('train.liveUnknown')
+                                : t('train.onTime'),
                   })
               )
             : null;
@@ -99,7 +101,12 @@ export function TrainBoardingPanel({
         (canLoadSchedule ? t('train.selectToShare') : t('app.selectRoute'));
 
     const handleShare = async () => {
-        if (!shareMessage) return;
+        if (
+            !shareMessage ||
+            (activeTrain?.predictionDeadline != null &&
+                Date.now() >= activeTrain.predictionDeadline)
+        )
+            return;
 
         if (isAndroid()) {
             try {
