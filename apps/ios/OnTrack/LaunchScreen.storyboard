@@ -15,31 +15,22 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <view userInteractionEnabled="NO" translatesAutoresizingMaskIntoConstraints="NO" id="rte-LS-001" userLabel="Station selector">
-                                <rect key="frame" x="20" y="131" width="353" height="113"/>
-                                <color key="backgroundColor" name="LaunchPanel"/>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchLogo" translatesAutoresizingMaskIntoConstraints="NO" id="img-LS-001">
+                                <rect key="frame" x="118" y="347.5" width="157" height="157"/>
+                                <color key="tintColor" name="LaunchTint"/>
                                 <constraints>
-                                    <constraint firstAttribute="height" constant="113" id="rte-ht-001"/>
-                                    <constraint firstAttribute="width" relation="lessThanOrEqual" constant="520" id="rte-wd-001"/>
+                                    <constraint firstAttribute="width" secondItem="img-LS-001" secondAttribute="height" id="img-ar-001"/>
+                                    <constraint firstAttribute="width" priority="999" constant="160" id="img-wd-001"/>
                                 </constraints>
-                            </view>
-                            <view userInteractionEnabled="NO" translatesAutoresizingMaskIntoConstraints="NO" id="shr-LS-001" userLabel="Share panel">
-                                <rect key="frame" x="20" y="742" width="353" height="64"/>
-                                <color key="backgroundColor" name="LaunchPanel"/>
-                                <constraints>
-                                    <constraint firstAttribute="height" constant="64" id="shr-ht-001"/>
-                                </constraints>
-                            </view>
+                            </imageView>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="saf-LS-001"/>
                         <color key="backgroundColor" name="LaunchBackground"/>
                         <constraints>
-                            <constraint firstItem="rte-LS-001" firstAttribute="top" secondItem="saf-LS-001" secondAttribute="top" constant="72" id="rte-tp-001"/>
-                            <constraint firstItem="rte-LS-001" firstAttribute="centerX" secondItem="saf-LS-001" secondAttribute="centerX" id="rte-cx-001"/>
-                            <constraint firstItem="rte-LS-001" firstAttribute="width" secondItem="saf-LS-001" secondAttribute="width" priority="999" constant="-40" id="rte-wd-002"/>
-                            <constraint firstItem="shr-LS-001" firstAttribute="width" secondItem="rte-LS-001" secondAttribute="width" id="shr-wd-001"/>
-                            <constraint firstItem="shr-LS-001" firstAttribute="centerX" secondItem="rte-LS-001" secondAttribute="centerX" id="shr-cx-001"/>
-                            <constraint firstItem="saf-LS-001" firstAttribute="bottom" secondItem="shr-LS-001" secondAttribute="bottom" constant="12" id="shr-bt-001"/>
+                            <constraint firstItem="img-LS-001" firstAttribute="centerX" secondItem="app-LS-001" secondAttribute="centerX" id="img-cx-001"/>
+                            <constraint firstItem="img-LS-001" firstAttribute="centerY" secondItem="app-LS-001" secondAttribute="centerY" id="img-cy-001"/>
+                            <constraint firstItem="img-LS-001" firstAttribute="width" relation="lessThanOrEqual" secondItem="saf-LS-001" secondAttribute="width" multiplier="0.4" id="img-wd-002"/>
+                            <constraint firstItem="img-LS-001" firstAttribute="height" relation="lessThanOrEqual" secondItem="saf-LS-001" secondAttribute="height" multiplier="0.4" id="img-ht-001"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -48,11 +39,12 @@
         </scene>
     </scenes>
     <resources>
+        <image name="LaunchLogo" width="160" height="160"/>
         <namedColor name="LaunchBackground">
             <color red="0.973" green="0.980" blue="0.988" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
-        <namedColor name="LaunchPanel">
-            <color red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        <namedColor name="LaunchTint">
+            <color red="0.208" green="0.490" blue="0.914" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
     </resources>
 </document>
