@@ -114,6 +114,7 @@ struct ContentView: View {
     @State private var isLoadingSchedule = false
     @State private var hasResolvedFirstSchedule = false
     @State private var isRefreshingLive = false
+    @State private var predictionExpiry: Date?
     @State private var widgetScheduleMeta: ScheduleMeta?
     @State private var widgetScheduleFetchedAt: Date?
     @State private var errorMessage: String?
@@ -387,11 +388,20 @@ struct ContentView: View {
             .task(id: scheduleTaskID) {
                 trains = []
                 schedule = nil
+                predictionExpiry = nil
                 fareRevision = UUID()
                 selectedTrain = nil
                 clearedSelection = false
                 expandedTrainNo = nil
                 await loadSchedule()
+            }
+            .task(id: predictionExpiry) {
+                guard let deadline = predictionExpiry else { return }
+                do {
+                    try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+                    guard !Task.isCancelled, predictionExpiry == deadline else { return }
+                    applyTrainFilter()
+                } catch { return }
             }
             .task(id: fareRevision) { await fillTransferFares() }
             .onReceive(scheduleRefreshTimer) { _ in
@@ -412,6 +422,7 @@ struct ContentView: View {
                     return
                 }
 
+                if let predictionExpiry, predictionExpiry <= Date() { applyTrainFilter() }
                 refreshAutoDetectedOrigin()
                 Task {
                     await updateAvailabilityManager.checkIfNeeded()
@@ -637,6 +648,7 @@ struct ContentView: View {
                 clearSchedule()
                 return
             }
+            let received = Date()
             if includeTransfers && response.connections == nil && APIClient.transferScenario == nil {
                 let fallback = await ScheduleAcquisition().withLegacyConnections(
                     response, stations: stations, date: timeSelection.scheduleDate
@@ -647,7 +659,7 @@ struct ContentView: View {
                 schedule = response
             }
             widgetScheduleMeta = response.meta
-            widgetScheduleFetchedAt = Date()
+            widgetScheduleFetchedAt = received
             applyTrainFilter()
         } catch {
             guard !Task.isCancelled, requestID == id, key == scheduleTaskID else { return }
@@ -661,13 +673,17 @@ struct ContentView: View {
         trains = []
         selectedTrain = nil
         expandedTrainNo = nil
+        predictionExpiry = nil
         widgetScheduleMeta = nil
         widgetScheduleFetchedAt = nil
         WidgetSnapshotStore.clear()
     }
 
     private func applyTrainFilter(reset: Bool = false) {
-        guard let schedule else { return }
+        guard let source = self.schedule, let received = widgetScheduleFetchedAt else { return }
+        let now = Date()
+        let schedule = source.projected(received: received, at: now)
+        predictionExpiry = source.nextPredictionExpiry(received: received, after: now)
         let display = TrainDisplay.journeys(
             schedule: schedule, stations: stations, targetTime: timeSelection.scheduleTime,
             timeMode: timeSelection.mode, electronicTicketOnly: electronicTicketOnly,
@@ -724,6 +740,10 @@ struct ContentView: View {
     }
 
     private func selectTrain(_ train: TrainInfo) {
+        if let predictionExpiry, predictionExpiry <= Date() {
+            applyTrainFilter()
+            return
+        }
         guard train.canBoard else { return }
         if train.transfer != nil && train.id == selectedTrain?.id {
             expandedTrainNo = expandedTrainNo == train.id ? nil : train.id

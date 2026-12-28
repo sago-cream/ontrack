@@ -182,6 +182,14 @@ extension ScheduleAcquisitionTests {
             TrainDisplay.journeys(schedule: response, stations: [origin, via, via, response.destination],
                                   targetTime: time, timeMode: mode, electronicTicketOnly: card, minimumWait: wait)
         }
+        let received = ISO8601DateFormatter().date(from: "2026-12-28T08:40:00+08:00")!
+        let onwardDelay = try decode(json.replacingOccurrences(of: "10:02", with: "09:54")
+            .replacingOccurrences(of: #""anchor":"11:45""#, with: #""anchor":"11:45","delay":6"#)
+            .replacingOccurrences(of: #""connections":{"#, with: #""meta":{"scheduleCacheStatus":"hit","liveDataStatus":"fresh","liveDataAgeSeconds":540},"connections":{"#))
+        let deadline = received.addingTimeInterval(60)
+        expect(onwardDelay.nextPredictionExpiry(received: received, after: received) == deadline, "honor live age at peak")
+        expect(plan(onwardDelay.projected(received: received, at: received)).recommendedTrain?.transfer != nil, "valid while onwardDelay")
+        expect(plan(onwardDelay.projected(received: received, at: deadline)).recommendedTrain?.id == "131", "expired delay cannot create a change")
         let ranked = plan(sample)
         expect(ranked.trains.map(\.id) == ["1100:1020:130", "131"], "keep faster transfer and direct alternative")
         let row = ranked.trains[0]
