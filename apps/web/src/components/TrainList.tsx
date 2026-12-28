@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 
 import { api, getUserSafeErrorMessage } from '../api/client';
-import { loadConnections, type Connections } from '../api/connections';
+import { loadConnections } from '../api/connections';
 import { cardPrice, mainLine } from '../fares';
 import { useI18n } from '../i18n/useI18n';
 import {
@@ -16,6 +16,12 @@ import {
     isJourneyCancelled,
     supportsElectronicTicket,
 } from '../trainEligibility';
+import {
+    expireBoard,
+    nextExpiry,
+    predictionDeadline,
+    type Board,
+} from '../predictions';
 import { rankedTrains } from '../transfers';
 import type { JourneyFares, Station, TrainInfo } from '../types';
 import type { TimeMode } from './TimeSelector';
@@ -285,8 +291,27 @@ export function TrainList({
     const { t, language } = useI18n();
     const include = transferMinutes > 0;
     const [fares, setFares] = useState<JourneyFares>({});
-    const [connections, setConnections] = useState<Connections>({ groups: [] });
-    const [allTrains, setAllTrains] = useState<TrainInfo[]>([]);
+    const [board, setBoard] = useState<Board>({
+        trains: [],
+        groups: [],
+        fetchedAt: 0,
+    });
+    const { trains: allTrains, groups, fetchedAt } = board;
+    const deadline = nextExpiry(board);
+    useEffect(() => {
+        if (deadline == null) return;
+        const expire = () =>
+            setBoard((current) => expireBoard(current, Date.now()));
+        const timer = window.setTimeout(
+            expire,
+            Math.max(0, deadline - Date.now()) + 1
+        );
+        document.addEventListener('visibilitychange', expire);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', expire);
+        };
+    }, [deadline]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [warmingRetryNonce, setWarmingRetryNonce] = useState(0);
@@ -342,12 +367,14 @@ export function TrainList({
                         return;
                     }
 
+                    const received = Date.now();
+                    const expires = predictionDeadline(res.meta, received);
                     const links =
                         include && res.meta?.scheduleCacheStatus !== 'warming'
                             ? await loadConnections(res, stations)
                             : undefined;
                     if (requestId !== requestIdRef.current) return;
-                    if (include) setConnections(links ?? { groups: [] });
+
                     const published = res.journeyFares ?? {};
                     setFares({
                         ...published,
@@ -360,7 +387,22 @@ export function TrainList({
                             )?.price ??
                             undefined,
                     });
-                    setAllTrains(res.trains);
+                    setBoard(
+                        expireBoard(
+                            {
+                                trains: res.trains,
+                                groups:
+                                    links?.groups.map((g) => ({
+                                        firstDeadline: expires,
+                                        secondDeadline: expires,
+                                        ...g,
+                                    })) ?? [],
+                                fetchedAt: received,
+                                deadline: expires,
+                            },
+                            Date.now()
+                        )
+                    );
                     lastFetchTimeRef.current = Date.now();
 
                     if (
@@ -384,8 +426,7 @@ export function TrainList({
 
                     console.error(err);
                     lastFetchTimeRef.current = null;
-                    setAllTrains([]);
-                    setConnections({ groups: [] });
+                    setBoard({ trains: [], groups: [], fetchedAt: 0 });
                     setError(
                         getUserSafeErrorMessage(
                             err,
@@ -461,7 +502,7 @@ export function TrainList({
             return buildDisplayState(eligibleTrains, time, timeMode);
         const displayTrains = rankedTrains(
             eligibleTrains,
-            connections.groups,
+            groups,
             time,
             timeMode,
             electronicTicketOnly,
@@ -493,7 +534,7 @@ export function TrainList({
         return { displayTrains: rows, recommendedTrain: rows[0] ?? null };
     }, [
         eligibleTrains,
-        connections,
+        groups,
         time,
         timeMode,
         electronicTicketOnly,
@@ -575,8 +616,10 @@ export function TrainList({
                     train.trainNo === selectionRef.current.selectedTrainNo &&
                     canBoardTrain(train)
             ) ?? recommendedTrain;
-        selectionRef.current.onSelect(selected);
-    }, [displayTrains, recommendedTrain, searchKey]);
+        selectionRef.current.onSelect(
+            selected ? { ...selected, predictionDeadline: deadline } : null
+        );
+    }, [displayTrains, recommendedTrain, searchKey, deadline]);
 
     useEffect(() => {
         if (!isAndroid() || loading || error) return;
@@ -592,7 +635,8 @@ export function TrainList({
                 electronicTicketOnly,
                 language,
                 trains: allTrains.filter(canBoardTrain),
-                fetchedAt: Date.now(),
+                fetchedAt,
+                predictionDeadline: board.deadline ?? 0,
             }),
         }).catch(() => {});
     }, [
@@ -606,6 +650,8 @@ export function TrainList({
         electronicTicketOnly,
         language,
         allTrains,
+        fetchedAt,
+        board.deadline,
         loading,
         error,
     ]);
@@ -776,7 +822,10 @@ export function TrainList({
                                     setCollapsedTrain(null);
                                     if (change && isSelected) return;
                                     clearedFor.current = null;
-                                    onSelect(trainData);
+                                    onSelect({
+                                        ...trainData,
+                                        predictionDeadline: deadline,
+                                    });
                                 }}
                                 aria-pressed={isSelected}
                                 aria-expanded={change ? false : undefined}

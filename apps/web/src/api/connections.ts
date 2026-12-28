@@ -1,10 +1,11 @@
 import { storyTransferLeg } from '../fixtures/storyFixtures';
-import { fallbackHubs, groupCalls, type Interchange } from '../transfers';
+import { predictionDeadline, type TimedInterchange } from '../predictions';
+import { fallbackHubs, groupCalls } from '../transfers';
 import type { ScheduleResponse, Station } from '../types';
 import { api, isShowcaseMode } from './client';
 
 export interface Connections {
-    groups: Interchange[];
+    groups: TimedInterchange[];
     limited?: boolean;
     warming?: boolean;
     failed?: boolean;
@@ -36,6 +37,7 @@ export async function loadConnections(
         };
     // Older Workers only support station pairs. Keep direct results available
     // even when one of the candidate stations is unavailable.
+    const started = Date.now();
     const pairs = await Promise.allSettled(
         fallbackHubs(origin, destination, choices).map(async ({ id }) => {
             const [a, b] = await Promise.all([
@@ -44,6 +46,8 @@ export async function loadConnections(
             ]);
             return {
                 id,
+                firstDeadline: predictionDeadline(a.meta, started),
+                secondDeadline: predictionDeadline(b.meta, started),
                 first: a.trains,
                 second: b.trains,
                 warming: [a, b].some(
