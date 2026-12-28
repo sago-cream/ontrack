@@ -56,6 +56,19 @@ enum WidgetSnapshotProjectionTests {
             displayedAt: fetchedAt.addingTimeInterval(901)
         )
 
+        expect(displayed?.matches(origin: origin.id, destination: destination.id, date: fetchedAt) == true, "preserve the saved route")
+        expect(displayed?.matches(origin: "different", destination: destination.id, date: fetchedAt) == false, "reject another route")
+        let midnight = Formatters.taipeiCalendar.dateInterval(of: .day, for: fetchedAt)!.end
+        expect(displayed?.endOfService == midnight, "offline fallback expires at Taipei midnight")
+        expect(WidgetSnapshotProjection.storedSnapshot(displayed, displayedAt: midnight) == nil, "never show yesterday's trip")
+        expect(displayed?.shareMessage.contains("10:00") == true, "stored text must lose expired delay")
+        let old = ScheduleMeta(scheduleCacheStatus: .hit, scheduleSnapshotFetchedAt: nil, liveDataStatus: .fresh,
+                               liveDataFetchedAt: nil, liveDataAgeSeconds: 14 * 60)
+        let aged = WidgetSnapshotProjection.snapshot(
+            source: .selected(primary: delayedTrain, cards: [delayedTrain]), origin: origin, destination: destination,
+            meta: old, projectedAt: fetchedAt, fetchedAt: fetchedAt,
+            message: .init(template: "{{arrivalTime}}", legacyFormatRaw: "arrivalOnly"))
+        expect(WidgetSnapshotProjection.storedSnapshot(aged, displayedAt: fetchedAt.addingTimeInterval(61))?.shareMessage == "10:00", "do not reset original live age")
         expect(displayed?.delayMinutes == nil, "stale stored primary delay should be removed")
         expect(displayed?.trainCards?.first?.delayMinutes == nil, "stale stored card delays should be removed")
     }
@@ -115,6 +128,7 @@ enum WidgetSnapshotProjectionTests {
             projectedAt: fetchedAt, fetchedAt: fetchedAt, journeyDate: tomorrow,
             message: .init(template: "", legacyFormatRaw: "arrivalOnly")
         ) else { fatalError("Selected transfers must produce widget content") }
+        expect(WidgetSnapshotProjection.storedSnapshot(snapshot, displayedAt: fetchedAt.addingTimeInterval(901)) == nil, "never share expired adjusted legs")
         expect(snapshot.delayMinutes == nil, "journey times already include each leg’s delay")
         expect(snapshot.transferDate == tomorrow, "use the selected service date")
         expect(snapshot.trainIdentifier == snapshot.displayedTrainCards.last?.trainIdentifier, "card and widget should agree")

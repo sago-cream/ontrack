@@ -66,6 +66,22 @@ struct WidgetSnapshot: Codable, Equatable {
     let updatedAt: Date
     let transferDate: Date?
     let trainCards: [WidgetTrainSnapshot]?
+    var expiresAt: Date?
+    var scheduledMessage: String?
+    var originID: String?
+    var destinationID: String?
+    var serviceDate: Date?
+    var endOfService: Date? {
+        guard let serviceDate else { return nil }
+        return Formatters.taipeiCalendar.dateInterval(of: .day, for: serviceDate)?.end
+    }
+
+    func matches(origin: String, destination: String, date: Date) -> Bool {
+        guard let serviceDate else { return false }
+        return originID == origin && destinationID == destination &&
+            Formatters.taipeiCalendar.isDate(serviceDate, inSameDayAs: date)
+    }
+    var includesTransfers: Bool?
 
     fileprivate init(
         trainIdentifier: String,
@@ -98,6 +114,9 @@ struct WidgetSnapshot: Codable, Equatable {
         components.queryItems = [
             URLQueryItem(name: "message", value: shareMessage),
         ]
+        if let expiresAt = [expiresAt, endOfService].compactMap({ $0 }).min() {
+            components.queryItems?.append(URLQueryItem(name: "expires", value: String(expiresAt.timeIntervalSince1970)))
+        }
         return components.url
     }
 
@@ -129,7 +148,11 @@ struct WidgetSnapshotProjection {
         let legacyFormatRaw: String
     }
 
-    private static let liveDataFreshnessLimit = 15 * 60
+    static func deadline(meta: ScheduleMeta?, received: Date) -> Date {
+        guard let meta else { return .distantPast }
+        let remaining = 900 - Double(max(0, meta.liveDataAgeSeconds ?? 0))
+        return min(received.addingTimeInterval(remaining), meta.predictionDeadline(received: received))
+    }
 
     static func snapshot(
         source: TrainSource,
@@ -139,21 +162,21 @@ struct WidgetSnapshotProjection {
         projectedAt: Date,
         fetchedAt: Date,
         journeyDate: Date? = nil,
+        predictionExpiry: Date? = nil,
         message: MessageSettings
     ) -> WidgetSnapshot? {
-        let liveDataIsFresh = isLiveDataFresh(
-            meta,
-            projectedAt: projectedAt,
-            fetchedAt: fetchedAt
-        )
+        let deadline = min(Self.deadline(meta: meta, received: fetchedAt), predictionExpiry ?? .distantFuture)
+        let liveDataIsFresh = projectedAt < deadline
         let selection: (primary: TrainInfo, cards: [TrainInfo])?
 
         switch source {
         case let .selected(primary, cards):
             guard primary.canBoard else { return nil }
+            if !liveDataIsFresh, let change = primary.transfer,
+               (change.first.delay ?? 0) > 0 || (change.second.delay ?? 0) > 0 { return nil }
             selection = (
                 sanitized(primary, liveDataIsFresh: liveDataIsFresh),
-                cards.filter(\.canBoard).map { sanitized($0, liveDataIsFresh: liveDataIsFresh) }
+                cards.filter { $0.canBoard && (liveDataIsFresh || $0.transfer == nil) }.map { sanitized($0, liveDataIsFresh: liveDataIsFresh) }
             )
         case let .recommended(trains, targetTime, timeMode):
             let usableTrains = trains
@@ -181,7 +204,7 @@ struct WidgetSnapshotProjection {
             WidgetTrainSnapshot(train: $0, liveDataIsFresh: liveDataIsFresh)
         }
 
-        return WidgetSnapshot(
+        var snapshot = WidgetSnapshot(
             trainIdentifier: primaryTrain.trainIdentifier,
             departureTime: primaryTrain.departureTime,
             arrivalTime: primaryTrain.arrivalTime,
@@ -199,63 +222,63 @@ struct WidgetSnapshotProjection {
             transferDate: selection.primary.transfer == nil ? nil : (journeyDate ?? fetchedAt),
             trainCards: trainCards
         )
+        snapshot.originID = origin.id
+        snapshot.destinationID = destination.id
+        snapshot.serviceDate = journeyDate ?? fetchedAt
+        snapshot.includesTransfers = selection.cards.contains { $0.transfer != nil }
+        if liveDataIsFresh {
+            snapshot.expiresAt = deadline
+            if selection.primary.transfer == nil {
+                snapshot.scheduledMessage = ShareMessageTemplate.message(
+                    template: message.template, legacyFormatRaw: message.legacyFormatRaw,
+                    train: sanitized(selection.primary, liveDataIsFresh: false),
+                    origin: origin, destination: destination
+                )
+            }
+        }
+        return snapshot
     }
 
     static func storedSnapshot(_ snapshot: WidgetSnapshot?, displayedAt: Date) -> WidgetSnapshot? {
-        guard let snapshot else {
-            return nil
-        }
-
-        guard displayedAt.timeIntervalSince(snapshot.updatedAt) > TimeInterval(liveDataFreshnessLimit) else {
-            return snapshot
-        }
-
-        return WidgetSnapshot(
+        guard let snapshot, let day = snapshot.serviceDate,
+              Formatters.taipeiCalendar.startOfDay(for: day) >= Formatters.taipeiCalendar.startOfDay(for: displayedAt)
+        else { return nil }
+        guard let expiry = snapshot.expiresAt, displayedAt >= expiry else { return snapshot }
+        // A transfer cannot be reconstructed safely from already adjusted times.
+        guard snapshot.transferDate == nil, let message = snapshot.scheduledMessage else { return nil }
+        var result = WidgetSnapshot(
             trainIdentifier: snapshot.trainIdentifier,
             departureTime: snapshot.departureTime,
             arrivalTime: snapshot.arrivalTime,
             originName: snapshot.originName,
             destinationName: snapshot.destinationName,
             delayMinutes: nil,
-            shareMessage: snapshot.shareMessage,
+            shareMessage: message,
             updatedAt: snapshot.updatedAt,
-            transferDate: snapshot.transferDate,
-            trainCards: snapshot.trainCards?.map { $0.removingLiveStatus() }
+            trainCards: snapshot.includesTransfers == true ? nil : snapshot.trainCards?.map { $0.removingLiveStatus() }
         )
-    }
-
-    private static func isLiveDataFresh(
-        _ meta: ScheduleMeta?,
-        projectedAt: Date,
-        fetchedAt: Date
-    ) -> Bool {
-        guard meta?.liveDataStatus == .fresh else {
-            return false
-        }
-
-        let initialAge = max(0, meta?.liveDataAgeSeconds ?? 0)
-        let elapsed = max(0, Int(projectedAt.timeIntervalSince(fetchedAt)))
-        return initialAge + elapsed <= liveDataFreshnessLimit
+        result.originID = snapshot.originID
+        result.destinationID = snapshot.destinationID
+        result.serviceDate = day
+        return result
     }
 
     private static func sanitized(_ train: TrainInfo, liveDataIsFresh: Bool) -> TrainInfo {
-        TrainInfo(
-            trainNo: train.trainNo,
-            trainType: train.trainType,
-            direction: train.direction,
-            originStation: train.originStation,
-            destinationStation: train.destinationStation,
-            departureTime: train.departureTime,
-            arrivalTime: train.arrivalTime,
-            tripLine: train.tripLine,
-            price: train.price,
-            delay: liveDataIsFresh ? train.delay : nil,
-            status: liveDataIsFresh ? train.status : .unknown,
-            suspension: train.suspension,
-            suspendedStations: train.suspendedStations,
-            transfer: train.transfer
-        )
+        guard !liveDataIsFresh else { return train }
+        var scheduled = train
+        scheduled.delay = nil
+        scheduled.status = .unknown
+        if let change = train.transfer {
+            scheduled.transfer = TrainTransfer(
+                first: sanitized(change.first, liveDataIsFresh: false),
+                second: sanitized(change.second, liveDataIsFresh: false),
+                viaId: change.viaId, via: change.via, reach: change.reach, leave: change.leave,
+                wait: change.wait, firstStops: change.firstStops, secondStops: change.secondStops
+            )
+        }
+        return scheduled
     }
+
 }
 
 extension WidgetSnapshot {

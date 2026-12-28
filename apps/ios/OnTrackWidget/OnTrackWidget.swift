@@ -26,7 +26,7 @@ private struct TrainWidgetProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (TrainWidgetEntry) -> Void) {
         completion(TrainWidgetEntry(
             date: Date(),
-            snapshot: context.isPreview ? .preview : WidgetSnapshotStore.load()
+            snapshot: context.isPreview ? .preview : WidgetSnapshotProjection.storedSnapshot(WidgetSnapshotStore.load(), displayedAt: Date())
         ))
     }
 

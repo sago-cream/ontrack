@@ -24,6 +24,11 @@ struct OnTrackApp: App {
             return
         }
 
+        if let raw = components.queryItems?.first(where: { $0.name == "expires" })?.value,
+           let expiry = Double(raw), Date().timeIntervalSince1970 >= expiry {
+            WidgetSnapshotStore.reloadAllTimelines()
+            return
+        }
         UIPasteboard.general.string = message
     }
 }

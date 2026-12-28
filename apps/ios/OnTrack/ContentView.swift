@@ -676,7 +676,11 @@ struct ContentView: View {
         predictionExpiry = nil
         widgetScheduleMeta = nil
         widgetScheduleFetchedAt = nil
-        WidgetSnapshotStore.clear()
+        if WidgetSnapshotStore.load()?.matches(
+            origin: originId, destination: destinationId, date: timeSelection.scheduleDate
+        ) != true {
+            WidgetSnapshotStore.clear()
+        }
     }
 
     private func applyTrainFilter(reset: Bool = false) {
@@ -786,11 +790,13 @@ struct ContentView: View {
             projectedAt: projectedAt,
             fetchedAt: widgetScheduleFetchedAt ?? projectedAt,
             journeyDate: timeSelection.scheduleDate,
+            predictionExpiry: predictionExpiry,
             message: WidgetSnapshotProjection.MessageSettings(
                 template: messageTemplate,
                 legacyFormatRaw: messageFormatRaw
             )
         ) else {
+            WidgetSnapshotStore.clear()
             return
         }
 
