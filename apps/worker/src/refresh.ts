@@ -585,7 +585,7 @@ export async function ensureTimetable(env: Env, date: string) {
     return (await ensureTimetableSnapshot(env, date)).data;
 }
 
-async function ensureTimetableSnapshot(env: Env, date: string) {
+export async function ensureTimetableSnapshot(env: Env, date: string) {
     const snapshot = await getSnapshot<TDXFullTimetable[]>(
         env,
         timetableKey(date)

@@ -532,3 +532,96 @@ test('retries a chunked timetable replaced between header and chunk reads', asyn
         ).timetables[0].TrainInfo.TrainNo
     ).toBe('1234');
 });
+
+for (const outcome of ['replaced', 'unavailable']) {
+    test(`transfer request when the national read is ${outcome} after a route hit`, async () => {
+        const day = getNextTaipeiDate();
+        const time = new Date().toISOString();
+        const route = row(
+            routeTimetableKey(day, '1210', '1000'),
+            [{ ...train, SuspendedStationNames: [] }],
+            time
+        );
+        route.last_modified = 'A';
+        const source = row(timetableKey(day), [train], time);
+        source.last_modified = 'A';
+        const db = database([
+            row(
+                'stations',
+                [
+                    { id: '1210', name: '新竹', nameEn: 'Hsinchu' },
+                    { id: '1000', name: '臺北', nameEn: 'Taipei' },
+                ],
+                time
+            ),
+            route,
+            source,
+            row(routeFareKey('1210', '1000'), [], time),
+        ]);
+        const read = db.rows.get.bind(db.rows);
+        let reads = 0;
+        const newer = new Date(Date.parse(time) + 1000).toISOString();
+        db.rows.get = (key) => {
+            if (key === source.key && ++reads === 2) {
+                if (outcome === 'unavailable')
+                    throw new Error('D1 read failed');
+                const via = { ...train.StopTimes[0], StationID: '1020' };
+                const next = row(
+                    key,
+                    [
+                        {
+                            TrainInfo: { ...train.TrainInfo, TrainNo: '101' },
+                            StopTimes: [train.StopTimes[0], via],
+                        },
+                        {
+                            TrainInfo: { ...train.TrainInfo, TrainNo: '102' },
+                            StopTimes: [via, train.StopTimes[1]],
+                        },
+                        {
+                            ...train,
+                            TrainInfo: { ...train.TrainInfo, TrainNo: '5678' },
+                        },
+                    ],
+                    newer
+                );
+                next.last_modified = 'B';
+                db.rows.set(key, next);
+            }
+            return read(key);
+        };
+        const upstream = spyOn(globalThis, 'fetch').mockRejectedValue(
+            new Error('unexpected upstream')
+        );
+        try {
+            const response = await worker.fetch(
+                new Request(
+                    `https://ontrack.test/api/schedule?origin=1210&dest=1000&date=${day}&connections=1`
+                ),
+                db.env,
+                {
+                    waitUntil() {},
+                    passThroughOnException() {},
+                    props: undefined,
+                }
+            );
+            expect(response.status).toBe(200);
+            expect(reads).toBe(2);
+            expect(upstream).not.toHaveBeenCalled();
+            const failed = outcome === 'unavailable';
+            expect(await response.json()).toMatchObject({
+                trains: [{ trainNo: failed ? '1234' : '5678' }],
+                connections: failed
+                    ? { failed: true }
+                    : {
+                          first: [{ trainNo: '101' }],
+                          second: [{ trainNo: '102' }],
+                      },
+                meta: { scheduleSnapshotFetchedAt: failed ? time : newer },
+            });
+            if (failed)
+                expect(response.headers.get('Cache-Control')).toBe('no-store');
+        } finally {
+            upstream.mockRestore();
+        }
+    });
+}
