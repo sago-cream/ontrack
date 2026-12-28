@@ -68,7 +68,10 @@ public class WidgetRefreshService extends JobService {
                 if (active == params && original.equals(prefs.getString("widget", "{}"))) {
                   snapshot.put("trains", response.getJSONArray("trains"));
                   snapshot.put("date", date);
-                  snapshot.put("fetchedAt", System.currentTimeMillis());
+                  var received = java.time.ZonedDateTime.now(TrainWidget.TAIPEI);
+                  snapshot.put("fetchedAt", received.toInstant().toEpochMilli());
+                  snapshot.put("predictionDeadline",
+                      TrainWidget.predictionDeadline(response.optJSONObject("meta"), received));
                   prefs.edit().putString("widget", snapshot.toString()).apply();
                 }
               } catch (Exception error) {
