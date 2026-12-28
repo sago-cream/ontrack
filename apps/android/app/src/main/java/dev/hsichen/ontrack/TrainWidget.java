@@ -85,7 +85,9 @@ public class TrainWidget extends AppWidgetProvider {
         "delay",
         delay > 0
             ? (en ? "Delayed " + delay + " minutes" : "誤點 " + delay + " 分鐘")
-            : (en ? "On time" : "準點"));
+            : "unknown".equals(train.optString("status"))
+                ? (en ? "Live status unknown" : "即時狀態未知")
+                : (en ? "On time" : "準點"));
     values.put(
         "line",
         train.optInt("tripLine") == 1
@@ -116,6 +118,32 @@ public class TrainWidget extends AppWidgetProvider {
         || "destination-stop".equals(suspension);
   }
 
+  private static long lifetime(ZonedDateTime time) {
+    int hour = time.getHour();
+    if (time.getDayOfWeek().getValue() > 5)
+      return hour >= 9 && hour < 20 ? 1800000L : 3600000L;
+    if ((hour >= 6 && hour < 9) || (hour >= 16 && hour < 20)) return 600000L;
+    return hour >= 9 && hour < 23 ? 1800000L : 3600000L;
+  }
+
+  static long predictionDeadline(JSONObject meta, ZonedDateTime received) {
+    if (meta == null || !"fresh".equals(meta.optString("liveDataStatus"))) return 0;
+    long now = received.toInstant().toEpochMilli();
+    long age = meta.optLong("liveDataAgeSeconds", -1);
+    if (age > 3600) return 0;
+    long observed = now - Math.max(0, age) * 1000;
+    if (!meta.isNull("liveDataFetchedAt")) {
+      try {
+        observed = Math.min(observed, java.time.Instant.parse(meta.optString("liveDataFetchedAt")).toEpochMilli());
+      } catch (java.time.format.DateTimeParseException invalid) {
+        return 0;
+      }
+    } else if (age < 0) return 0;
+    ZonedDateTime next = received.plusHours(1).truncatedTo(java.time.temporal.ChronoUnit.HOURS);
+    return Math.min(observed + lifetime(received),
+        Math.max(next.toInstant().toEpochMilli(), observed + lifetime(next)));
+  }
+
   static List<JSONObject> nextTrains(JSONObject snapshot, ZonedDateTime now) {
     List<JSONObject> result = new ArrayList<>();
     if (!snapshot.optString("date").equals(now.toLocalDate().toString())) return result;
@@ -130,6 +158,15 @@ public class TrainWidget extends AppWidgetProvider {
           || !train.optString("arrivalTime").matches("([01][0-9]|2[0-3]):[0-5][0-9]")
           || (snapshot.optBoolean("electronicTicketOnly")
               && !eligible(train.optString("trainType")))) continue;
+      if (snapshot.optLong("predictionDeadline") <= now.toInstant().toEpochMilli()) {
+        try {
+          train = new JSONObject(train.toString());
+          train.remove("delay");
+          train.put("status", "unknown");
+        } catch (org.json.JSONException malformed) {
+          continue;
+        }
+      }
       if (minutes(train.optString("departureTime")) + train.optInt("delay")
           >= now.getHour() * 60 + now.getMinute()) result.add(train);
     }
@@ -221,6 +258,8 @@ public class TrainWidget extends AppWidgetProvider {
       JSONObject snapshot =
           new JSONObject(
               context.getSharedPreferences("ontrack_native", 0).getString("widget", "{}"));
+      long deadline = snapshot.optLong("predictionDeadline");
+      if (deadline > now.toInstant().toEpochMilli()) next = Math.min(next, deadline);
       for (JSONObject train : nextTrains(snapshot, now)) {
         long departure =
             now.toLocalDate()
@@ -367,14 +406,12 @@ public class TrainWidget extends AppWidgetProvider {
       views.setViewVisibility(R.id.widget_share, trains.isEmpty() ? View.GONE : View.VISIBLE);
       if (!trains.isEmpty()) {
         JSONObject train = trains.get(0);
-        String message = shareMessage(snapshot, train);
         Intent send =
-            Intent.createChooser(
-                    new Intent(Intent.ACTION_SEND)
-                        .setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, message),
-                    null)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            new Intent(context, WidgetShareActivity.class)
+                .putExtra("originId", snapshot.optString("originId"))
+                .putExtra("destinationId", snapshot.optString("destinationId"))
+                .putExtra("date", snapshot.optString("date"))
+                .putExtra("trainNo", train.optString("trainNo"));
         views.setOnClickPendingIntent(
             R.id.widget_share,
             PendingIntent.getActivity(

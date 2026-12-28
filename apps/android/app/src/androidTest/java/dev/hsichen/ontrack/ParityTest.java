@@ -71,6 +71,27 @@ public class ParityTest {
     }
   }
 
+  @Test
+  public void expiredWidgetPredictionCannotKeepDepartedTrainOrDelayShare() throws Exception {
+    var now = java.time.ZonedDateTime.parse("2026-12-28T08:40:00+08:00");
+    var meta = new JSONObject().put("liveDataStatus", "fresh").put("liveDataAgeSeconds", 540);
+    long deadline = TrainWidget.predictionDeadline(meta, now);
+    assertEquals(now.plusMinutes(1).toInstant().toEpochMilli(), deadline);
+    var trains = new org.json.JSONArray();
+    for (String departure : new String[] {"08:39", "08:45", "08:46"})
+      trains.put(new JSONObject().put("departureTime", departure).put("arrivalTime", "09:00")
+          .put("status", departure.equals("08:46") ? "cancelled" : "delayed").put("delay", 6));
+    var snapshot = new JSONObject().put("date", "2026-12-28").put("trains", trains)
+        .put("predictionDeadline", deadline).put("messageTemplate", "{{arrivalTime}} {{delay}}")
+        .put("language", "en");
+    assertEquals(2, TrainWidget.nextTrains(snapshot, now).size());
+    var later = TrainWidget.nextTrains(snapshot, now.plusMinutes(2));
+    assertEquals(1, later.size());
+    assertEquals("09:00 Live status unknown", TrainWidget.shareMessage(snapshot, later.get(0)));
+    assertEquals(6, trains.getJSONObject(1).getInt("delay"));
+    assertEquals(0, TrainWidget.predictionDeadline(meta.put("liveDataStatus", "stale"), now));
+  }
+
   @Test(timeout = 120000)
   public void mainSettingsTimeSearchAndThemes() throws Exception {
     android.content.pm.PackageInfo webview =
