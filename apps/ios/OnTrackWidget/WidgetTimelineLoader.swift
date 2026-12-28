@@ -20,12 +20,11 @@ enum WidgetTimelineLoader {
         // transfer with a background recommendation from the direct-only feed.
         if let snapshot = fallbackSnapshot, snapshot.transferDate != nil,
            snapshot.updatedAt.addingTimeInterval(refreshInterval) > now {
-            return WidgetTimelineResult(
-                entries: [TrainWidgetEntry(date: now, snapshot: snapshot)],
-                refreshAfter: snapshot.updatedAt.addingTimeInterval(refreshInterval)
-            )
+            return fallbackResult(snapshot: snapshot, now: now)
         }
-        let context = WidgetRouteContextStore.load()
+        guard let context = WidgetRouteContextStore.load() else {
+            return fallbackResult(snapshot: fallbackSnapshot, now: now)
+        }
 
         do {
             async let stationsRequest = APIClient.shared.stations()
@@ -99,15 +98,25 @@ enum WidgetTimelineLoader {
         context: WidgetRouteContext?,
         now: Date
     ) -> [TrainWidgetEntry] {
-        let transitionDates = response.trains
-            .filter(\.canBoard)
-            .compactMap { departureDate(for: $0, scheduleDate: response.date) }
-            .filter { $0 > now && $0 <= now.addingTimeInterval(futureEntryWindow) }
-            .map { $0.addingTimeInterval(60) }
-
-        var seenTrainNumbers = Set<String>()
-        return ([now] + transitionDates).compactMap { entryDate in
-            guard let snapshot = WidgetSnapshotProjection.snapshot(
+        let expiry = WidgetSnapshotProjection.deadline(meta: response.meta, received: now)
+        var transitionDates = Set<Date>()
+        if expiry > now { transitionDates.insert(expiry) }
+        for train in response.trains where train.canBoard {
+            guard let adjusted = departureDate(for: train, scheduleDate: response.date) else { continue }
+            let scheduled = adjusted.addingTimeInterval(-Double(max(0, train.delay ?? 0)) * 60)
+            for departure in [scheduled, adjusted] {
+                let transition = departure.addingTimeInterval(60)
+                if transition > now && transition <= now.addingTimeInterval(futureEntryWindow) {
+                    transitionDates.insert(transition)
+                }
+            }
+        }
+        if let midnight = Formatters.taipeiCalendar.dateInterval(of: .day, for: now)?.end {
+            transitionDates.insert(midnight)
+        }
+        var previous: WidgetSnapshot?
+        return ([now] + transitionDates.sorted()).compactMap { entryDate in
+            let snapshot = Formatters.scheduleDate.string(from: entryDate) == response.date ? WidgetSnapshotProjection.snapshot(
                 source: .recommended(
                     trains: response.trains,
                     targetTime: Formatters.displayTime.string(from: entryDate),
@@ -122,9 +131,9 @@ enum WidgetTimelineLoader {
                     template: context?.messageTemplate ?? "",
                     legacyFormatRaw: context?.messageFormatRaw ?? "arrivalOnly"
                 )
-            ), seenTrainNumbers.insert(snapshot.trainIdentifier).inserted else {
-                return nil
-            }
+            ) : nil
+            guard snapshot != previous else { return nil }
+            previous = snapshot
 
             return TrainWidgetEntry(date: entryDate, snapshot: snapshot)
         }
@@ -155,10 +164,17 @@ enum WidgetTimelineLoader {
     }
 
     private static func fallbackResult(snapshot: WidgetSnapshot?, now: Date) -> WidgetTimelineResult {
-        WidgetTimelineResult(
-            entries: [TrainWidgetEntry(date: now, snapshot: snapshot)],
-            refreshAfter: now.addingTimeInterval(refreshInterval)
-        )
+        var entries = [TrainWidgetEntry(date: now, snapshot: snapshot)]
+        var refresh = now.addingTimeInterval(refreshInterval)
+        if let expiry = snapshot?.expiresAt, expiry > now, expiry < (snapshot?.endOfService ?? .distantFuture) {
+            entries.append(TrainWidgetEntry(date: expiry, snapshot: WidgetSnapshotProjection.storedSnapshot(snapshot, displayedAt: expiry)))
+            refresh = min(refresh, expiry)
+        }
+        if let end = snapshot?.endOfService, end > now {
+            entries.append(TrainWidgetEntry(date: end, snapshot: nil))
+            refresh = min(refresh, end)
+        }
+        return WidgetTimelineResult(entries: entries, refreshAfter: refresh)
     }
 
 }
