@@ -481,6 +481,106 @@ describe('store delivery uses the tested build', () => {
         newer = true;
         await expect(promotePlay(api, '42', {})).rejects.toThrow('newer');
     });
+    test.each(['newer build', 'unrelated draft'])(
+        'App Review refuses %s before editing a listing',
+        async (reason) => {
+            const writes: string[] = [];
+            const api = new Apple(
+                () => 'fixture',
+                fake((url, method) => {
+                    if (method !== 'GET') writes.push(url.pathname);
+                    const path = url.pathname;
+                    if (path.endsWith('/appStoreVersions'))
+                        return response({
+                            data: [
+                                {
+                                    id: 'listing',
+                                    attributes: {
+                                        appStoreState: 'PREPARE_FOR_SUBMISSION',
+                                    },
+                                },
+                            ],
+                        });
+                    if (path.endsWith('/relationships/build'))
+                        return response({
+                            data:
+                                reason === 'newer build'
+                                    ? { id: 'other' }
+                                    : null,
+                        });
+                    if (path.endsWith('/builds/other'))
+                        return response({
+                            data: { attributes: { version: '43' } },
+                        });
+                    if (path.endsWith('/appStoreVersionLocalizations'))
+                        return response({
+                            data: [
+                                { id: 'en', attributes: { locale: 'en-US' } },
+                            ],
+                        });
+                    if (path.endsWith('/reviewSubmissions'))
+                        return response({ data: [{ id: 'draft' }] });
+                    if (path.endsWith('/items'))
+                        return response({ data: [{ id: 'other' }] });
+                    return response({ data: [] });
+                })
+            );
+            await expect(
+                submitApple(
+                    api,
+                    {
+                        id: 'tested',
+                        type: 'builds',
+                        attributes: { version: '42' },
+                    },
+                    '0.5.3',
+                    { 'en-US': 'Reviewed' }
+                )
+            ).rejects.toThrow(
+                reason === 'newer build' ? 'attached build' : 'other items'
+            );
+            expect(writes).toEqual([]);
+        }
+    );
+    test.each(['newer release', 'wrong upload code'])(
+        'Play refuses %s before track writes',
+        async (reason) => {
+            const writes: string[] = [];
+            const api = new Play(
+                'fixture',
+                fake((url, method) => {
+                    if (method === 'PUT' || url.pathname.endsWith(':commit'))
+                        writes.push(url.pathname);
+                    if (url.pathname.endsWith('/edits'))
+                        return response({ id: 'edit' });
+                    if (url.pathname.endsWith('/internal'))
+                        return response({
+                            releases:
+                                reason === 'newer release'
+                                    ? [
+                                          {
+                                              versionCodes: ['43'],
+                                              status: 'completed',
+                                          },
+                                      ]
+                                    : [],
+                        });
+                    if (url.pathname.includes('/upload/'))
+                        return response({ versionCode: 43, sha256: 'correct' });
+                    return response({
+                        bundles:
+                            reason === 'newer release'
+                                ? [{ versionCode: 42, sha256: 'correct' }]
+                                : [],
+                    });
+                })
+            );
+            await expect(
+                uploadPlay(api, '42', 'correct', new Blob(['aab']), {})
+            ).rejects.toThrow(reason === 'newer release' ? 'newer' : 'differs');
+            expect(writes).toEqual([]);
+        }
+    );
     test('a previously uploaded AAB is reused and mismatching bytes are rejected', async () => {
         let hash = 'correct';
         let uploads = 0;
