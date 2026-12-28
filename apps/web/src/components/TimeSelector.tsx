@@ -3,6 +3,14 @@ import { ChevronDown, Moon, TimerReset } from 'lucide-react';
 
 import { useI18n } from '../i18n/useI18n';
 import { useModal } from '../native/useModal';
+import {
+    committedTime,
+    getCurrentTimeDigits,
+    getTimeParts,
+    TIME_DIGIT_COUNT,
+    getWheelTimeParts,
+    TIME_PICKER_MINUTE_INTERVAL,
+} from '../wheelTime';
 
 import './TimeSelector.css';
 
@@ -15,10 +23,9 @@ export interface TimeSelection {
 }
 
 const DATE_DIGIT_COUNT = 4;
-const TIME_DIGIT_COUNT = 4;
 const FUTURE_DATE_RANGE_DAYS = 7;
 const LAST_TRAIN_TIME_DIGITS = '2359';
-const TIME_PICKER_MINUTE_INTERVAL = 10;
+
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const MINUTES = Array.from(
     { length: 60 / TIME_PICKER_MINUTE_INTERVAL },
@@ -61,17 +68,6 @@ function getScheduleDateRange() {
 
 function getTodayDigits() {
     return formatDateDigits(getTodayDate());
-}
-
-function getCurrentTimeDigits() {
-    return new Date()
-        .toLocaleTimeString('en-CA', {
-            hour12: false,
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZone: 'Asia/Taipei',
-        })
-        .replace(':', '');
 }
 
 function getCurrentDateTimeSelection(mode: TimeMode): TimeSelection {
@@ -153,39 +149,6 @@ function normalizeSelection(value: TimeSelection): TimeSelection {
     }
 
     return getCurrentDateTimeSelection(value.mode);
-}
-
-function getTimeParts(timeDigits: string) {
-    const fallback = getCurrentTimeDigits();
-    const digits =
-        timeDigits.length === TIME_DIGIT_COUNT ? timeDigits : fallback;
-    const hour = Number(digits.slice(0, 2));
-    const minute = Number(digits.slice(2, 4));
-
-    if (hour > 23 || minute > 59) {
-        return getTimeParts(fallback);
-    }
-
-    return { hour, minute };
-}
-
-function getWheelTimeParts(timeDigits: string) {
-    const { hour, minute } = getTimeParts(timeDigits);
-    const snappedMinute =
-        Math.round(minute / TIME_PICKER_MINUTE_INTERVAL) *
-        TIME_PICKER_MINUTE_INTERVAL;
-
-    if (snappedMinute >= 60) {
-        return {
-            hour: (hour + 1) % 24,
-            minute: 0,
-        };
-    }
-
-    return {
-        hour,
-        minute: snappedMinute,
-    };
 }
 
 function formatTime(hour: number, minute: number) {
@@ -543,7 +506,13 @@ export function TimeSelector({ value, onChange }: TimeSelectorProps) {
         onChange(
             nextSelection.mode === 'now'
                 ? getCurrentDateTimeSelection('now')
-                : nextSelection
+                : {
+                      ...nextSelection,
+                      timeDigits: committedTime(
+                          nextSelection.mode,
+                          nextSelection.timeDigits
+                      ),
+                  }
         );
         closeEditor();
     };
