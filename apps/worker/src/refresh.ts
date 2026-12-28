@@ -655,6 +655,16 @@ export async function getCachedRouteTimetable(
     return resolveRouteTimetable(env, date, origin, dest);
 }
 
+function cachedRoute(
+    snapshot: Snapshot<TDXFullTimetable[]>
+): CachedRouteTimetable {
+    return {
+        timetables: snapshot.data,
+        cacheStatus: 'hit',
+        snapshotFetchedAt: snapshot.fetched_at,
+    };
+}
+
 async function resolveRouteTimetable(
     env: Env,
     date: string,
@@ -687,11 +697,7 @@ async function resolveRouteTimetable(
         routeSnapshot.data.length > 0 &&
         (!source || matches(source))
     ) {
-        return {
-            timetables: routeSnapshot.data,
-            cacheStatus: 'hit',
-            snapshotFetchedAt: routeSnapshot.fetched_at,
-        };
+        return cachedRoute(routeSnapshot);
     }
 
     const dailySnapshot =
@@ -699,11 +705,7 @@ async function resolveRouteTimetable(
         (await getSnapshot<TDXFullTimetable[]>(env, timetableKey(date)));
     if (dailySnapshot && dailySnapshot.data.length > 0) {
         if (routeSnapshot && matches(dailySnapshot)) {
-            return {
-                timetables: routeSnapshot.data,
-                cacheStatus: 'hit',
-                snapshotFetchedAt: routeSnapshot.fetched_at,
-            };
+            return cachedRoute(routeSnapshot);
         }
         return deriveRouteFromDailySnapshot(
             env,
@@ -715,11 +717,7 @@ async function resolveRouteTimetable(
     }
 
     if (routeSnapshot && routeSnapshot.data.length > 0) {
-        return {
-            timetables: routeSnapshot.data,
-            cacheStatus: 'hit',
-            snapshotFetchedAt: routeSnapshot.fetched_at,
-        };
+        return cachedRoute(routeSnapshot);
     }
 
     return {

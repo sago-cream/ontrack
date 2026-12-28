@@ -226,7 +226,6 @@ export function compareTrips(
         directs,
         baseline,
         alternatives: [...unique.values()],
-        latest,
         gains,
     };
 }
