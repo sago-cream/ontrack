@@ -276,6 +276,21 @@ extension ScheduleAcquisitionTests {
             Station(id: "4400", name: "高雄", nameEn: "Kaohsiung", lat: 22.64, lon: 120.3),
             Station(id: "1040", name: "樹林", nameEn: "Shulin", lat: 24.99, lon: 121.42),
         ]
+        let warming = FetchScript(responses: [ScheduleCacheStatus.warming, .hit].map { status in
+            ScheduleResponse(date: original.date, origin: origin, destination: via, trains: [], meta: response(status: status).meta)
+        })
+        let retry = ScheduleAcquisition(fetch: { from, to, date, refresh in
+            if from.id == origin.id {
+                return try await warming.fetch(origin: from, destination: to, date: date, refreshLive: refresh)
+            }
+            return ScheduleResponse(date: original.date, origin: from, destination: to, trains: [], meta: nil)
+        }, sleep: { await warming.recordSleep($0) })
+        let recovered = await retry.withLegacyConnections(original, stations: [via], date: Date())
+        let waits = await warming.sleepValues
+        let refreshes = await warming.refreshLiveValues
+        expect(recovered.connections?.failed == false && waits == [4_000_000_000] && refreshes == [false, false],
+               "only the warming legacy leg retries without a manual refresh")
+
         let calls = LegacyCalls()
         let acquisition = ScheduleAcquisition(fetch: { from, to, _, refresh in
             precondition(!refresh)
