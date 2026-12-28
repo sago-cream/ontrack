@@ -619,6 +619,11 @@ struct ContentView: View {
     }
 
     private func loadSchedule(refreshLive: Bool = false) async {
+        let current = timeSelection.rolledForward(at: Date())
+        if current != timeSelection {
+            timeSelection = current
+            return // The changed scheduleTaskID starts the corrected request.
+        }
         let id = UUID()
         requestID = id
         let key = scheduleTaskID
@@ -1156,11 +1161,8 @@ private struct TimeSelectorView: View {
     }
 
     private func syncNowIfNeeded() {
-        guard selection.mode == .now else {
-            return
-        }
-
-        selection = .current(mode: .now)
+        let next = selection.mode == .now ? TimeSelection.current() : selection.rolledForward(at: Date())
+        if selection != next { selection = next }
     }
 }
 

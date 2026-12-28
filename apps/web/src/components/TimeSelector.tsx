@@ -140,7 +140,7 @@ function getDateAtOffset(dayOffset: number) {
     return addDays(minDate, dayOffset);
 }
 
-function normalizeSelection(value: TimeSelection): TimeSelection {
+export function normalizeSelection(value: TimeSelection): TimeSelection {
     if (
         parseScheduleDateDigits(value.dateDigits) !== null &&
         value.timeDigits.length === TIME_DIGIT_COUNT
@@ -148,6 +148,8 @@ function normalizeSelection(value: TimeSelection): TimeSelection {
         return value;
     }
 
+    if (value.mode !== 'now' && value.timeDigits.length === TIME_DIGIT_COUNT)
+        return { ...value, dateDigits: getTodayDigits() };
     return getCurrentDateTimeSelection(value.mode);
 }
 
@@ -279,20 +281,25 @@ export function TimeSelector({ value, onChange }: TimeSelectorProps) {
         );
     })();
 
+    const { mode, dateDigits, timeDigits } = value;
     useEffect(() => {
         const syncNowSelection = () => {
-            if (value.mode === 'now') {
+            if (mode === 'now') {
                 onChange(getCurrentDateTimeSelection('now'));
+            } else if (dateDigits && !parseScheduleDateDigits(dateDigits)) {
+                onChange({ mode, timeDigits, dateDigits: getTodayDigits() });
             }
         };
+        document.addEventListener('visibilitychange', syncNowSelection);
         const initialTimer = window.setTimeout(syncNowSelection, 0);
         const interval = window.setInterval(syncNowSelection, 30000);
 
         return () => {
+            document.removeEventListener('visibilitychange', syncNowSelection);
             window.clearTimeout(initialTimer);
             window.clearInterval(interval);
         };
-    }, [onChange, value.mode]);
+    }, [onChange, dateDigits, mode, timeDigits]);
 
     const scrollWheelsToSelection = useCallback((selection: TimeSelection) => {
         isAligningWheelRef.current = true;
