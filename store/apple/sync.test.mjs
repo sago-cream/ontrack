@@ -211,3 +211,42 @@ test('only apply creates opted-in localizations on editable drafts and retries r
     );
     assert.equal(edits[1].attributes.locale, 'en-US');
 });
+test('complete a partial Apple-created version locale without replacing populated fields', async () => {
+    const edits = [];
+    const fallback = fake('PREPARE_FOR_SUBMISSION', edits);
+    const createIfMissing = {
+        name: 'OnTrack',
+        privacyPolicyUrl: 'https://example.org/privacy',
+        supportUrl: 'https://example.org/support',
+        keywords: 'train,station',
+    };
+    const opts = {
+        ...config,
+        locales: { 'en-US': { ...config.locales['en-US'], createIfMissing } },
+    };
+    const attrs = { locale: 'en-US', keywords: null, supportUrl: '  ' };
+    const call = async (url, method = 'GET', body) => {
+        if (url.endsWith('/appInfos'))
+            return {
+                data: [
+                    {
+                        id: 'info',
+                        attributes: { state: 'PREPARE_FOR_SUBMISSION' },
+                    },
+                ],
+            };
+        if (url.endsWith('Localizations'))
+            return { data: [{ id: '3', attributes: attrs }] };
+        if (method === 'PATCH') Object.assign(attrs, body.data.attributes);
+        return fallback(url, method, body);
+    };
+    await run(opts, 'check', '1.0', call);
+    assert.equal(edits.length, 0);
+    await run(opts, 'apply', '1.0', call);
+    assert.equal(attrs.keywords, createIfMissing.keywords);
+    assert.equal(attrs.supportUrl, createIfMissing.supportUrl);
+    attrs.keywords = 'custom';
+    attrs.supportUrl = 'https://example.org/custom';
+    await run(opts, 'apply', '1.0', call);
+    assert.equal(edits.length, 1);
+});

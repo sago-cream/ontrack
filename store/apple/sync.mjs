@@ -426,10 +426,19 @@ export async function run(config, mode, version, call = api) {
             );
             changes.push({ type, set, existing, ...change });
         }
-        const edit =
-            description && description !== entry.attributes.description;
-        console.log(locale, 'description changed', Boolean(edit));
-        tasks.push({ base, entry, edit, description, changes });
+        const patch = {};
+        if (description && description !== entry.attributes.description)
+            patch.description = description;
+        console.log(locale, 'description changed', Boolean(patch.description));
+        // Apple can create an empty version localization when app info is added.
+        if (create) {
+            for (const key of ['supportUrl', 'keywords']) {
+                if (entry.attributes[key]?.trim()) continue;
+                console.log(locale, 'missing', key);
+                patch[key] = create[key];
+            }
+        }
+        tasks.push({ base, entry, patch, changes });
     }
     if (!apply) return;
     assert(tasks.length, 'No matching localizations');
@@ -459,7 +468,7 @@ export async function run(config, mode, version, call = api) {
                 slot.id ??= await upload(call, set.id, slot.image);
         }
     }
-    for (const { entry, base, changes, edit, description } of tasks) {
+    for (const { entry, base, changes, patch } of tasks) {
         for (const {
             path,
             ordered,
@@ -495,13 +504,13 @@ export async function run(config, mode, version, call = api) {
                 ids
             );
         }
-        if (edit)
+        if (Object.keys(patch).length)
             await call(
                 base,
                 'PATCH',
                 requestBody(
                     'appStoreVersionLocalizations',
-                    { description },
+                    patch,
                     undefined,
                     entry.id
                 )
