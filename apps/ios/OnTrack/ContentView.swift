@@ -608,12 +608,20 @@ struct ContentView: View {
             .opacity(awaitingFirstSchedule ? 0 : 1)
             .allowsHitTesting(!awaitingFirstSchedule)
             .accessibilityHidden(awaitingFirstSchedule)
-            TrainListView(
-                trains: trains, selectedTrain: selectedTrain, isLoading: isLoadingSchedule || awaitingFirstSchedule,
-                canLoadSchedule: canLoadSchedule, usePlainEmptyState: true,
-                onSelect: selectTrain, expandedTrainNo: expandedTrainNo,
-                stationNames: stationMap.mapValues(\.displayName)
-            )
+            let incomplete = includeTransfers && schedule?.connections?.failed == true
+            if incomplete {
+                Text(isZh ? "部分轉乘資訊暫時無法取得，請稍後再試。" : "Some transfers are unavailable. Try again later.")
+                    .font(OnTrackFont.metadata)
+                    .foregroundStyle(OnTrackTheme.dimText)
+            }
+            if !incomplete || !trains.isEmpty {
+                TrainListView(
+                    trains: trains, selectedTrain: selectedTrain, isLoading: isLoadingSchedule || awaitingFirstSchedule,
+                    canLoadSchedule: canLoadSchedule, usePlainEmptyState: true,
+                    onSelect: selectTrain, expandedTrainNo: expandedTrainNo,
+                    stationNames: stationMap.mapValues(\.displayName)
+                )
+            }
         }
         .padding(.vertical, 1)
     }

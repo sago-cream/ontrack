@@ -229,6 +229,7 @@ export const translations = {
         'train.fare': '票價 {price}',
         'train.mountainLine': '山線',
         'train.coastLine': '海線',
+        'train.transfersIncomplete': '部分轉乘資訊暫時無法取得，請稍後再試。',
         'train.noTrainsAvailable': '查無可搭乘班次',
         'train.refreshLiveStatus': '更新即時狀態',
         'train.selectToShare': '選擇行程後即可分享',
@@ -493,6 +494,8 @@ export const translations = {
         'train.fare': 'Fare {price}',
         'train.mountainLine': 'Mountain Line',
         'train.coastLine': 'Coast Line',
+        'train.transfersIncomplete':
+            'Some transfers are unavailable. Try again later.',
         'train.noTrainsAvailable': 'No trains available',
         'train.refreshLiveStatus': 'Refresh live status',
         'train.selectToShare': 'Select a journey to share',
