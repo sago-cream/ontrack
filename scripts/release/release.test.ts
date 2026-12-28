@@ -481,6 +481,63 @@ describe('store delivery uses the tested build', () => {
         newer = true;
         await expect(promotePlay(api, '42', {})).rejects.toThrow('newer');
     });
+    test('submitted Apple and completed Play builds require the same reviewed notes on retry', async () => {
+        const writes: string[] = [];
+        const apple = new Apple(
+            () => 'fixture',
+            fake((url, method) => {
+                if (method !== 'GET') writes.push(method);
+                if (url.pathname.endsWith('/appStoreVersions'))
+                    return response({
+                        data: [
+                            {
+                                id: 'store',
+                                attributes: { appStoreState: 'IN_REVIEW' },
+                            },
+                        ],
+                    });
+                if (url.pathname.endsWith('/relationships/build'))
+                    return response({ data: { id: 'tested' } });
+                return response({
+                    data: [
+                        { attributes: { locale: 'zh-Hant', whatsNew: '原文' } },
+                    ],
+                });
+            })
+        );
+        const play = new Play(
+            'fixture',
+            fake((url, method) => {
+                if (method === 'PUT' || url.pathname.endsWith(':commit'))
+                    writes.push(method);
+                if (url.pathname.endsWith('/edits'))
+                    return response({ id: 'edit' });
+                return response({
+                    releases: [
+                        {
+                            versionCodes: ['42'],
+                            status: 'completed',
+                            releaseNotes: [{ language: 'zh-TW', text: '原文' }],
+                        },
+                    ],
+                });
+            })
+        );
+        const submit = (text: string) =>
+            submitApple(
+                apple,
+                { id: 'tested', type: 'builds', attributes: {} },
+                '0.5.3',
+                { 'zh-TW': text }
+            );
+        const promote = (text: string) =>
+            promotePlay(play, '42', { 'zh-TW': text });
+        for (const publish of [submit, promote]) {
+            await publish('原文');
+            await expect(publish('修改')).rejects.toThrow('notes');
+        }
+        expect(writes).toEqual([]);
+    });
     test.each(['newer build', 'unrelated draft'])(
         'App Review refuses %s before editing a listing',
         async (reason) => {
