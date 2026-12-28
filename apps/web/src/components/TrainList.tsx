@@ -20,6 +20,7 @@ import {
     expireBoard,
     nextExpiry,
     predictionDeadline,
+    scheduleNotice,
     type Board,
 } from '../predictions';
 import { rankedTrains } from '../transfers';
@@ -397,6 +398,7 @@ export function TrainList({
                                         secondDeadline: expires,
                                         ...g,
                                     })) ?? [],
+                                connectionsFailed: links?.failed,
                                 fetchedAt: received,
                                 deadline: expires,
                             },
@@ -657,6 +659,7 @@ export function TrainList({
     ]);
 
     if (!originId || !destId) return null;
+    const notice = scheduleNotice(board, displayTrains.length === 0);
 
     return (
         <section
@@ -669,17 +672,18 @@ export function TrainList({
                     onIncludeTransfers={onIncludeTransfers}
                 />
             )}
+            {!error && !loading && notice && (
+                <div className='train-list-empty' role='status'>
+                    {t(notice)}
+                </div>
+            )}
             {error ? (
                 <div className='card-panel train-list-error'>
                     <div className='train-list-error-message'>{error}</div>
                 </div>
             ) : loading ? (
                 <TrainListSkeleton showLabel={false} />
-            ) : displayTrains.length === 0 ? (
-                <div className='train-list-empty'>
-                    {t('train.noTrainsAvailable')}
-                </div>
-            ) : (
+            ) : displayTrains.length === 0 ? null : (
                 <div className='train-list-container'>
                     {displayTrains.map((train) => {
                         const trainData = train as TrainInfo;

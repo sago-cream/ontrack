@@ -46,6 +46,7 @@ export interface Board {
     groups: TimedInterchange[];
     deadline?: number;
     fetchedAt: number;
+    connectionsFailed?: boolean;
 }
 
 export function nextExpiry(board: Board) {
@@ -78,4 +79,9 @@ export function expireBoard(board: Board, now: number): Board {
             };
         }),
     };
+}
+
+export function scheduleNotice(board: Board, empty: boolean) {
+    if (board.connectionsFailed) return 'train.transfersIncomplete';
+    return empty ? 'train.noTrainsAvailable' : null;
 }

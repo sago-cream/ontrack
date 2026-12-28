@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 import { storySchedule, storyTrains } from './fixtures/storyFixtures';
-import { expireBoard, nextExpiry, predictionDeadline } from './predictions';
+import {
+    expireBoard,
+    nextExpiry,
+    predictionDeadline,
+    scheduleNotice,
+} from './predictions';
 import { groupCalls, rankedTrains } from './transfers';
 
 const received = Date.parse('2026-12-28T08:40:00+08:00');
@@ -172,4 +177,18 @@ test('an unavailable fallback leg cannot erase a fresh inbound delay', () => {
         )
     ).toHaveLength(0);
     expect(nextExpiry(expireBoard(later, received + 60000))).toBeUndefined();
+});
+
+test('an incomplete transfer search never claims no trains are available', () => {
+    const board = {
+        trains: [],
+        groups: [],
+        fetchedAt: received,
+        connectionsFailed: true,
+    };
+    expect(scheduleNotice(board, true)).toBe('train.transfersIncomplete');
+    expect(scheduleNotice(board, false)).toBe('train.transfersIncomplete');
+    const recovered = { ...board, connectionsFailed: false };
+    expect(scheduleNotice(recovered, true)).toBe('train.noTrainsAvailable');
+    expect(scheduleNotice(recovered, false)).toBeNull();
 });
