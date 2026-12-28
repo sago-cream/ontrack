@@ -7,7 +7,7 @@ if [[ -n "${IOS_IPA_PATH:-}" ]]; then
     [[ -f "$IOS_IPA_PATH" && -n "${ASC_KEY_PATH:-}" && -n "${ASC_KEY_ID:-}" && -n "${ASC_ISSUER_ID:-}" ]] \
         || ios_die "Exact-IPA upload requires an existing IPA and App Store Connect API credentials."
     export API_PRIVATE_KEYS_DIR="$(dirname "$ASC_KEY_PATH")"
-    xcrun altool --upload-app -f "$IOS_IPA_PATH" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+    xcrun altool --output-format json --upload-app -f "$IOS_IPA_PATH" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
     exit
 fi
 

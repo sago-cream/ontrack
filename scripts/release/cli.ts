@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import {
     command,
+    nextNumber,
     output,
     projectWithVersion,
     publicationNotes,
@@ -12,6 +13,7 @@ import {
     verify,
     type Platform,
 } from './core';
+import { retryNumber } from './ios-upload';
 import { releaseRecorded } from './record';
 import { smoke } from './smoke';
 import {
@@ -89,34 +91,34 @@ switch (operation) {
         output('number', manifest.buildNumber);
         break;
     }
-    case 'distribute-ios': {
+    case 'upload-ios': {
         const manifest = verify(directory, 'ios', sourceSha);
-        const api = apple();
-        if (!(await findBuild(api, manifest.version, manifest.buildNumber))) {
-            const upload = Bun.spawnSync(['bash', 'scripts/ios-upload.sh'], {
-                env: {
-                    ...process.env,
-                    IOS_IPA_PATH: join(directory, 'OnTrack.ipa'),
-                },
-                stdout: 'inherit',
-                stderr: 'inherit',
-            });
-            if (upload.exitCode !== 0)
-                throw new Error(
-                    'IPA upload failed. Retry this distribution job; the archive is preserved.'
-                );
-        }
-        const build = await waitForBuild(
-            api,
-            manifest.version,
-            manifest.buildNumber
+        const original = required('ORIGINAL_IOS_BUILD');
+        if (
+            manifest.buildNumber !== original &&
+            manifest.buildNumber !== nextNumber([original], 0)
+        )
+            throw new Error('Unexpected sealed iOS build number.');
+        const upload = Bun.spawnSync(['bash', 'scripts/ios-upload.sh'], {
+            stdout: 'pipe',
+            stderr: 'pipe',
+            env: {
+                ...process.env,
+                IOS_IPA_PATH: join(directory, 'OnTrack.ipa'),
+            },
+        });
+        const stdout = upload.stdout.toString();
+        const stderr = upload.stderr.toString();
+        if (upload.exitCode !== 0) console.error(stdout, stderr);
+        const retry = retryNumber(
+            upload.exitCode,
+            stdout,
+            stderr,
+            manifest.buildNumber,
+            process.env.ALLOW_DUPLICATE_REBUILD === 'true' &&
+                manifest.buildNumber === original
         );
-        await testflight(
-            api,
-            build,
-            readNotes(join(directory, 'notes')),
-            required('TESTFLIGHT_INTERNAL_GROUP_ID')
-        );
+        if (retry) output('retry', retry);
         break;
     }
     case 'distribute-android': {
@@ -266,6 +268,6 @@ switch (operation) {
     }
     default:
         throw new Error(
-            'Use check, number, seal, verify, testflight, submit-ios, deploy-worker, smoke, validate-run or github-release.'
+            'Use check, number, seal, verify, upload-ios, testflight, submit-ios, deploy-worker, smoke, validate-run or github-release.'
         );
 }

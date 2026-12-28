@@ -9,7 +9,7 @@ on:
 permissions:
     contents: read
 
-# Serialize allocation through upload, so retries cannot choose an already reserved build number.
+# Serialize candidate uploads and publication.
 concurrency:
     group: ontrack-release
     cancel-in-progress: false
@@ -70,6 +70,9 @@ jobs:
         needs: [config, verify]
         if: needs.config.outputs.ios == 'true'
         runs-on: macos-15
+        outputs:
+            number: ${{ steps.build.outputs.number }}
+            attempt: ${{ steps.build.outputs.attempt }}
         timeout-minutes: 50
         environment: app-store
         env:
@@ -94,17 +97,13 @@ jobs:
               run: bash scripts/release/ios-signing.sh
             - id: build
               name: Allocate a build number from App Store Connect
-              run: bun scripts/release/cli.ts number ios
-            - name: Archive and export the candidate once
+              run: |
+                  bun scripts/release/cli.ts number ios
+                  echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+            - name: Archive and export the candidate
               env:
                   IOS_BUILD_NUMBER: ${{ steps.build.outputs.number }}
-              run: |
-                  bun run ios:archive
-                  bun run ios:export
-                  mkdir -p release-artifacts/ios
-                  cp build/export/OnTrack.ipa release-artifacts/ios/OnTrack.ipa
-                  ditto -c -k --keepParent build/archive/OnTrack.xcarchive/dSYMs release-artifacts/ios/dSYMs.zip
-                  bun scripts/release/cli.ts seal ios release-artifacts/ios "$IOS_BUILD_NUMBER"
+              run: bash scripts/release/archive-ios.sh
             - name: Preserve the artifact before upload
               uses: actions/upload-artifact@v4
               with:
@@ -175,8 +174,73 @@ jobs:
             - if: always()
               run: rm -rf "$RUNNER_TEMP/ontrack-release-credentials"
 
-    ios-distribute:
+    ios-upload:
         needs: [config, ios]
+        if: needs.config.outputs.ios == 'true'
+        runs-on: macos-15
+        timeout-minutes: 60
+        environment: app-store
+        env:
+            DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+            ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+            ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+            ORIGINAL_IOS_BUILD: ${{ needs.ios.outputs.number }}
+            APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+            IOS_MARKETING_VERSION: ${{ needs.config.outputs.version }}
+            IOS_RELEASE_PROMPT: '0'
+        steps:
+            - uses: actions/checkout@v4
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.9
+            - uses: actions/download-artifact@v4
+              with:
+                  name: ontrack-ios-${{ github.run_id }}
+                  path: release-artifacts/ios
+            - name: Prepare Apple access
+              env:
+                  ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+              run: bun scripts/release/credentials.ts apple
+            - id: upload
+              env:
+                  ALLOW_DUPLICATE_REBUILD: ${{ needs.ios.outputs.attempt == github.run_attempt }}
+              run: bun scripts/release/cli.ts upload-ios ios release-artifacts/ios
+            - name: Install temporary signing credentials
+              if: steps.upload.outputs.retry != ''
+              env:
+                  IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+                  IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+                  IOS_PROFILES_BASE64: ${{ secrets.IOS_PROFILES_BASE64 }}
+                  ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+              run: bash scripts/release/ios-signing.sh
+            - name: Rebuild only the rejected duplicate
+              if: steps.upload.outputs.retry != ''
+              env:
+                  IOS_BUILD_NUMBER: ${{ steps.upload.outputs.retry }}
+              run: |
+                  mv release-artifacts/ios "$RUNNER_TEMP/rejected-ios"
+                  bash scripts/release/archive-ios.sh
+            - name: Preserve the artifact before upload
+              if: steps.upload.outputs.retry != ''
+              uses: actions/upload-artifact@v4
+              with:
+                  name: ontrack-ios-${{ github.run_id }}
+                  path: release-artifacts/ios
+                  if-no-files-found: error
+                  include-hidden-files: true
+                  retention-days: 90
+                  overwrite: true
+            - name: Upload the sealed replacement once
+              if: steps.upload.outputs.retry != ''
+              run: bun scripts/release/cli.ts upload-ios ios release-artifacts/ios
+            - name: Remove signing credentials
+              if: always() && steps.upload.outputs.retry != ''
+              run: bash scripts/release/ios-signing.sh cleanup
+            - if: always()
+              run: rm -rf "$RUNNER_TEMP/ontrack-release-credentials"
+
+    ios-distribute:
+        needs: [config, ios-upload]
         if: needs.config.outputs.ios == 'true'
         runs-on: macos-15
         timeout-minutes: 30
@@ -199,8 +263,8 @@ jobs:
               env:
                   ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
               run: bun scripts/release/credentials.ts apple
-            - name: Upload the existing IPA if needed, then distribute internally
-              run: bun scripts/release/cli.ts distribute-ios ios release-artifacts/ios
+            - name: Distribute the successfully uploaded build internally
+              run: bun scripts/release/cli.ts testflight ios release-artifacts/ios
             - if: always()
               run: rm -rf "$RUNNER_TEMP/ontrack-release-credentials"
 
