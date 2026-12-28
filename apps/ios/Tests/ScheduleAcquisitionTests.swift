@@ -126,12 +126,6 @@ enum ScheduleAcquisitionTests {
             )
         )
     }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        guard condition() else {
-            fatalError(message)
-        }
-    }
 }
 
 private actor FetchScript {
@@ -249,14 +243,19 @@ extension ScheduleAcquisitionTests {
         expect(priced(5.4, 7.2).price == 36, "short mixed fare")
         expect(priced(2.4, 7.2).price == 34, "single minimum")
         expect(priced(nil, nil).price == 56 && priced(nil, nil).splitFare, "split fare without distances")
+        func checkCardFare(_ expected: Int?, _ message: String) {
+            let rows = plan(incomplete, card: true).trains
+            expect(rows.map(\.id) == ["1100:1020:130", "131"], "missing transfer or direct train: \(message)")
+            expect(rows.allSatisfy { $0.price == expected }, message)
+        }
         for (km, expected) in [(7.2, 22), (50.0, 109), (51.0, 112), (140.6, 372), (164.6, 440)] {
             incomplete.journeyFares = JourneyFares(km: km)
-            expect(plan(incomplete, card: true).trains.allSatisfy { $0.price == expected }, "card tariff at \(km)")
+            checkCardFare(expected, "card tariff at \(km)")
         }
         incomplete.journeyFares = nil
-        expect(plan(incomplete, card: true).trains.allSatisfy { $0.price == nil }, "no invented card fare")
+        checkCardFare(nil, "no invented card fare")
         incomplete.journeyFares = JourneyFares(km: 164.6, express: 123)
-        expect(plan(incomplete, card: true).trains.allSatisfy { $0.price == 123 }, "published fare wins")
+        checkCardFare(123, "published fare wins")
     }
 }
 

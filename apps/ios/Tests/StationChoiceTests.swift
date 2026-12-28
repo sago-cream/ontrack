@@ -71,10 +71,4 @@ enum StationChoiceTests {
         Station(id: "1000-C", name: "臺北-環島", nameEn: "Taipei_Circular", lat: 25.049, lon: 121.516),
         Station(id: "1210", name: "新竹", nameEn: "Hsinchu", lat: 24.80157, lon: 120.97157),
     ]
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        guard condition() else {
-            fatalError(message)
-        }
-    }
 }
