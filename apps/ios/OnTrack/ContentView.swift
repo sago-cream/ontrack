@@ -2313,7 +2313,6 @@ private enum TrainPanelLayout {
     static let topRowHeight = OnTrackTheme.space6
     static let bottomRowHeight = OnTrackTheme.space6
     static let rowGap = OnTrackTheme.space1 / 2
-    static let detailColumnWidth = OnTrackTheme.space6 * 4
     static let timeColumnWidth = OnTrackTheme.space6 * 2 + OnTrackTheme.space2
     static let tripSeparatorWidth = OnTrackTheme.space6 * 2 + OnTrackTheme.space5
     static let delayTextOffset = OnTrackTheme.space3 + 2
