@@ -98,8 +98,8 @@ struct TrainInfo: Decodable, Identifiable {
     let arrivalTime: String
     let tripLine: Int?
     var price: Int?
-    let delay: Int?
-    let status: TrainStatus
+    var delay: Int?
+    var status: TrainStatus
     var suspension: String? = nil
     var suspendedStations: [String]? = nil
 
@@ -173,7 +173,7 @@ struct ScheduleResponse: Decodable {
     let date: String
     let origin: Station
     let destination: Station
-    let trains: [TrainInfo]
+    var trains: [TrainInfo]
     let meta: ScheduleMeta?
     var connections: TrainConnections? = nil
     var journeyFares: JourneyFares? = nil
@@ -239,8 +239,8 @@ extension JourneyFares {
 }
 
 struct TrainConnections: Decodable {
-    let first: [ConnectionTrain]
-    let second: [ConnectionTrain]
+    var first: [ConnectionTrain]
+    var second: [ConnectionTrain]
     var failed = false
     var limited = false
 }
@@ -264,6 +264,7 @@ struct ConnectionTrain: Decodable {
     var delay: Int? = nil
     var terminusId: String? = nil
     var stopIds: [String]? = nil
+    var predictionDeadline: Date? = nil
     var status: TrainStatus? = nil
     var suspension: String? = nil
 }
@@ -337,6 +338,64 @@ struct ScheduleMeta: Decodable {
     let liveDataStatus: LiveDataStatus
     let liveDataFetchedAt: String?
     let liveDataAgeSeconds: Int?
+}
+
+extension ScheduleMeta {
+    func predictionDeadline(received: Date) -> Date {
+        guard liveDataStatus == .fresh else { return .distantPast }
+        let calendar = Formatters.taipeiCalendar
+        func lifetime(_ date: Date) -> TimeInterval {
+            let hour = calendar.component(.hour, from: date)
+            if calendar.isDateInWeekend(date) { return (9..<20).contains(hour) ? 1800 : 3600 }
+            if (6..<9).contains(hour) || (16..<20).contains(hour) { return 600 }
+            return (9..<23).contains(hour) ? 1800 : 3600
+        }
+        var observed = received.addingTimeInterval(-Double(max(0, liveDataAgeSeconds ?? 0)))
+        if let stamp = liveDataFetchedAt {
+            let parser = ISO8601DateFormatter()
+            parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let date = parser.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp) {
+                observed = min(observed, date)
+            }
+        }
+        let next = calendar.dateInterval(of: .hour, for: received)?.end ?? received
+        return min(observed.addingTimeInterval(lifetime(received)),
+                   max(next, observed.addingTimeInterval(lifetime(next))))
+    }
+}
+
+extension ScheduleResponse {
+    func nextPredictionExpiry(received: Date, after now: Date) -> Date? {
+        var deadlines = [meta?.predictionDeadline(received: received)].compactMap { $0 }
+        if let links = connections, links.limited {
+            deadlines += (links.first + links.second).compactMap(\.predictionDeadline)
+        }
+        return deadlines.filter { $0 > now }.min()
+    }
+
+    func projected(received: Date, at now: Date) -> ScheduleResponse {
+        var result = self
+        let deadline = meta?.predictionDeadline(received: received) ?? .distantPast
+        if now >= deadline {
+            for index in result.trains.indices {
+                result.trains[index].delay = nil
+                if !result.trains[index].isCancelled { result.trains[index].status = .unknown }
+            }
+        }
+        func projectedLeg(_ train: ConnectionTrain) -> ConnectionTrain {
+            guard now >= (train.predictionDeadline ?? deadline) else { return train }
+            var scheduled = train
+            scheduled.delay = nil
+            if scheduled.status != .cancelled { scheduled.status = .unknown }
+            return scheduled
+        }
+        if var links = connections {
+            links.first = links.first.map(projectedLeg)
+            links.second = links.second.map(projectedLeg)
+            result.connections = links
+        }
+        return result
+    }
 }
 
 enum ScheduleCacheStatus: String, Decodable {
@@ -747,7 +806,9 @@ enum ShareMessageTemplate {
             "fare": TrainDisplay.price(train.price) ?? "",
             "delay": delay > 0
                 ? (AppLanguageSetting.current.isZh ? "誤點 \(delay) 分鐘" : "Delayed \(delay) minutes")
-                : (AppLanguageSetting.current.isZh ? "準點" : "On time"),
+                : service.status == .unknown
+                    ? (AppLanguageSetting.current.isZh ? "即時狀態未知" : "Live status unknown")
+                    : (AppLanguageSetting.current.isZh ? "準點" : "On time"),
             "line": TrainDisplay.tripLine(service.tripLine) ?? "",
         ]
     }

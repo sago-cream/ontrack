@@ -104,6 +104,7 @@ extension ScheduleAcquisition {
         let origin = schedule.origin, destination = schedule.destination
         let hubs = Self.legacyHubs(origin: origin, destination: destination, stations: stations)
         let fetch = self.fetch
+        let started = Date()
         typealias Pair = (first: ScheduleResponse, second: ScheduleResponse)
         let pairs = await withTaskGroup(of: Pair?.self, returning: [Pair].self) { group in
             for hub in hubs {
@@ -133,15 +134,16 @@ extension ScheduleAcquisition {
         guard !Task.isCancelled else { return schedule }
         var result = schedule
         result.connections = TrainConnections(
-            first: pairs.flatMap { Self.legacyLegs($0.first, first: true) },
-            second: pairs.flatMap { Self.legacyLegs($0.second, first: false) },
+            first: pairs.flatMap { Self.legacyLegs($0.first, first: true, started: started) },
+            second: pairs.flatMap { Self.legacyLegs($0.second, first: false, started: started) },
             failed: !hubs.isEmpty && pairs.isEmpty,
             limited: true
         )
         return result
     }
 
-    private static func legacyLegs(_ response: ScheduleResponse, first: Bool) -> [ConnectionTrain] {
+    private static func legacyLegs(_ response: ScheduleResponse, first: Bool, started: Date) -> [ConnectionTrain] {
+        let deadline = response.meta?.predictionDeadline(received: started) ?? .distantPast
         let via = first ? response.destination.id : response.origin.id
         return response.trains.map { train in
             let time = first ? train.arrivalTime : train.departureTime
@@ -150,7 +152,7 @@ extension ScheduleAcquisition {
                 anchor: first ? train.departureTime : train.arrivalTime,
                 calls: [ConnectionCall(via, time, train.price, response.journeyFares?.km)],
                 delay: train.delay, terminusId: train.terminusId,
-                status: train.status, suspension: train.suspension
+                predictionDeadline: deadline, status: train.status, suspension: train.suspension
             )
         }
     }
