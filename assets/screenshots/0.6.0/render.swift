@@ -50,15 +50,15 @@ func label(
 }
 let names = ["01-trains", "02-widgets", "03-transfer", "04-share", "05-delay"]
 let zh = [
-  ["搭台鐵", "不用再輸入車站", "自動定位起點，預測常去的車站"],
-  ["下一班車", "就在主畫面"],
+  ["搭台鐵", "不用再輸入車站", "自動定位起點，依搭車習慣預測目的地"],
+  ["下一班車", "就在主畫面", "小工具讓你連 App 都不用開"],
   ["轉乘更快", "幫你找好"],
   ["一鍵分享", "抵達時間"],
   ["火車誤點", "即時更新"],
 ]
 let en = [
   ["Your usual route", "No typing needed", "OnTrack finds your station and learns your trips."],
-  ["Train times on", "your Home Screen"],
+  ["Train times on", "your Home Screen", "Check the widget without opening the app."],
   ["Find a faster", "connection"],
   ["Share your ETA", "in one tap"],
   ["Live delays", "Updated ETAs"],
@@ -179,6 +179,7 @@ func poster(_ i: Int, english: Bool, pad: Bool = false) -> String {
     }
     switch i {
     case 1:
+      label(title[2], margin, top + 2 * step + 54, pad ? 75 : 68, ink, w - 2 * margin)
       // The background is artwork. Only the real SwiftUI widget carries train data.
       let base: CGFloat = pad ? 1620 : 1700
       let path = NSBezierPath()
