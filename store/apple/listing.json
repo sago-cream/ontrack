@@ -11,6 +11,12 @@
             ]
         },
         "en-US": {
+            "createIfMissing": {
+                "name": "OnTrack | Taiwan Train Times",
+                "privacyPolicyUrl": "https://ontrack.hsichen.dev/docs/privacy",
+                "supportUrl": "https://ontrack.hsichen.dev/docs/support",
+                "keywords": "railway,TRA,timetable,station,commute,transfer,departures,arrivals,delays,widget"
+            },
             "description": "store/apple/en-US.txt",
             "screenshots": [
                 "assets/screenshots/0.6.0/store/en-US/iPhone",

@@ -165,3 +165,49 @@ test('read-only product check follows territory pagination and stops before draf
     await run({ ...config, product: 'pack' }, 'check', '1.0', inspect);
     assert(calls.includes('/v1/next'));
 });
+test('only apply creates opted-in localizations on editable drafts and retries reuse them', async () => {
+    const edits = [];
+    const fallback = fake('PREPARE_FOR_SUBMISSION', edits);
+    const listing = JSON.parse(
+        (await import('node:fs')).readFileSync('store/apple/listing.json')
+    );
+    const input = listing.locales['en-US'];
+    const opts = {
+        ...config,
+        locales: { 'en-US': { ...input, screenshots: [] } },
+    };
+    const info = [],
+        versions = [];
+    let state = 'READY_FOR_DISTRIBUTION';
+    const call = async (url, method = 'GET', body) => {
+        if (url.endsWith('/appInfos'))
+            return {
+                data: [{ id: 'info', attributes: { state } }],
+            };
+        if (url.endsWith('Localizations')) {
+            const rows = url.endsWith('/appInfoLocalizations')
+                ? info
+                : versions;
+            if (method === 'GET') return { data: rows };
+            assert.equal(method, 'POST');
+            edits.push(body.data);
+            rows.push({ ...body.data, id: 'new' });
+            return { data: rows[0] };
+        }
+        return fallback(url, method, body);
+    };
+    await assert.rejects(run(opts, 'apply', '1.0', call), /editable app info/);
+    state = 'PREPARE_FOR_SUBMISSION';
+    await run(opts, 'check', '1.0', call);
+    assert.deepEqual(edits, []);
+    await run(opts, 'apply', '1.0', call);
+    await run(opts, 'apply', '1.0', call);
+    assert.equal(edits.length, 2);
+    assert.equal(edits[0].relationships.appInfo.data.id, 'info');
+    assert.equal(edits[1].relationships.appStoreVersion.data.id, '2');
+    assert.equal(
+        edits[1].attributes.supportUrl,
+        input.createIfMissing.supportUrl
+    );
+    assert.equal(edits[1].attributes.locale, 'en-US');
+});

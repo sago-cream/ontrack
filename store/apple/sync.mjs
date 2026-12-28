@@ -148,7 +148,19 @@ export function readListing(config) {
             description ? 'description' : '',
             ...[...sets].map(([k, v]) => k + ' × ' + v.length)
         );
-        return { locale, description, sets };
+        const create = input.createIfMissing;
+        if (create) {
+            assert(
+                description && create.name?.trim() && create.name.length <= 30
+            );
+            assert(
+                create.keywords?.trim() &&
+                    Buffer.byteLength(create.keywords) <= 100
+            );
+            for (const url of [create.privacyPolicyUrl, create.supportUrl])
+                assert.equal(new URL(url).protocol, 'https:');
+        }
+        return { locale, description, sets, create };
     });
 }
 export async function upload(call, setId, image, send = fetch) {
@@ -270,6 +282,35 @@ async function audit(call, appId, product) {
         data.attributes.availableInNewTerritories
     );
 }
+async function ensureAppLocale(call, appId, locale, create, apply) {
+    const infos = await list('/v1/apps/' + appId + '/appInfos', call);
+    const editable = infos.filter(
+        ({ attributes }) =>
+            (attributes.state ?? attributes.appStoreState) ===
+            'PREPARE_FOR_SUBMISSION'
+    );
+    assert.equal(editable.length, 1, 'Expected one editable app info draft');
+    const info = editable[0];
+    const path = '/v1/appInfos/' + info.id + '/appInfoLocalizations';
+    const existing = await list(path, call);
+    if (existing.some((l) => l.attributes.locale === locale)) return;
+    console.log('Missing app info localization', locale);
+    if (apply)
+        await call(
+            '/v1/appInfoLocalizations',
+            'POST',
+            requestBody(
+                'appInfoLocalizations',
+                {
+                    locale,
+                    name: create.name,
+                    privacyPolicyUrl: create.privacyPolicyUrl,
+                },
+                { appInfo: ref('appInfos', info.id) }
+            )
+        );
+}
+
 export async function run(config, mode, version, call = api) {
     assert(['validate', 'check', 'apply'].includes(mode));
     const locales = readListing(config);
@@ -326,13 +367,37 @@ export async function run(config, mode, version, call = api) {
                 draft.attributes.appStoreState) === 'PREPARE_FOR_SUBMISSION',
         'Only an editable matching draft is supported'
     );
+    for (const { locale, create } of locales) {
+        if (create) await ensureAppLocale(call, appId, locale, create, apply);
+    }
     const translations = await list(
         '/v1/appStoreVersions/' + draft.id + '/appStoreVersionLocalizations',
         call
     );
     const tasks = [];
-    for (const { locale, description, sets } of locales) {
-        const entry = translations.find((l) => l.attributes.locale === locale);
+    for (const { locale, description, sets, create } of locales) {
+        let entry = translations.find((l) => l.attributes.locale === locale);
+        if (!entry && create) {
+            console.log('Missing version localization', locale);
+            if (!apply) continue;
+            entry = (
+                await call(
+                    '/v1/appStoreVersionLocalizations',
+                    'POST',
+                    requestBody(
+                        'appStoreVersionLocalizations',
+                        {
+                            locale,
+                            description,
+                            supportUrl: create.supportUrl,
+                            keywords: create.keywords,
+                        },
+                        { appStoreVersion: ref('appStoreVersions', draft.id) }
+                    )
+                )
+            ).data;
+            assert.equal(entry.attributes.locale, locale);
+        }
         if (!entry) {
             console.log('Skipped missing Apple localization', locale);
             continue;
@@ -366,8 +431,8 @@ export async function run(config, mode, version, call = api) {
         console.log(locale, 'description changed', Boolean(edit));
         tasks.push({ base, entry, edit, description, changes });
     }
-    assert(tasks.length, 'No matching localizations');
     if (!apply) return;
+    assert(tasks.length, 'No matching localizations');
     for (const { entry, changes } of tasks) {
         for (const change of changes) {
             const { type, ordered } = change;
