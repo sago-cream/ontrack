@@ -40,7 +40,7 @@ struct ScheduleAcquisition {
         _ refreshLive: Bool
     ) async throws -> ScheduleResponse
 
-    typealias Sleep = (_ nanoseconds: UInt64) async throws -> Void
+    typealias Sleep = @Sendable (_ nanoseconds: UInt64) async throws -> Void
 
     private let fetch: Fetch
     private let sleep: Sleep
@@ -97,13 +97,12 @@ struct ScheduleAcquisition {
 
 extension ScheduleAcquisition {
     // Legacy Workers serve only station pairs. Probe the three nearest useful
-    // interchanges once, without asking for a manual live refresh or retries.
+    // interchanges, retrying only warming legs without manual live refresh.
     func withLegacyConnections(_ schedule: ScheduleResponse, stations: [Station], date: Date) async -> ScheduleResponse {
         guard schedule.connections == nil, schedule.meta?.scheduleCacheStatus != .warming,
               !Task.isCancelled else { return schedule }
         let origin = schedule.origin, destination = schedule.destination
         let hubs = Self.legacyHubs(origin: origin, destination: destination, stations: stations)
-        let fetch = self.fetch
         let started = Date()
         typealias Pair = (first: ScheduleResponse, second: ScheduleResponse)
         let pairs = await withTaskGroup(of: Pair?.self, returning: [Pair].self) { group in
@@ -111,14 +110,14 @@ extension ScheduleAcquisition {
                 group.addTask {
                     do {
                         try Task.checkCancellation()
-                        async let inbound = fetch(origin, hub, date, false)
-                        async let outbound = fetch(hub, destination, date, false)
-                        let (a, b) = try await (inbound, outbound)
-                        guard a.origin.id == origin.id, a.destination.id == hub.id,
+                        async let inbound = load(route: .init(origin: origin, destination: hub), date: date,
+                                                 intent: .foreground(refreshLive: false))
+                        async let outbound = load(route: .init(origin: hub, destination: destination), date: date,
+                                                  intent: .foreground(refreshLive: false))
+                        let pair = try await (inbound, outbound)
+                        guard let a = pair.0, let b = pair.1, a.origin.id == origin.id, a.destination.id == hub.id,
                               b.origin.id == hub.id, b.destination.id == destination.id,
-                              a.date == schedule.date, b.date == schedule.date,
-                              a.meta?.scheduleCacheStatus != .warming,
-                              b.meta?.scheduleCacheStatus != .warming else { return nil }
+                              a.date == schedule.date, b.date == schedule.date else { return nil }
                         return (a, b)
                     } catch {
                         return nil
