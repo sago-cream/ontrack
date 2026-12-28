@@ -109,6 +109,7 @@ export interface Snapshot<T> {
 }
 
 export interface TDXOptions {
+    authentication?: Promise<string | null>;
     searchParams?: Record<string, string>;
     tier?: TDXTier;
     format?: TDXFormat;

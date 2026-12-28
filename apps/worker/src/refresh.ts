@@ -13,7 +13,12 @@ import {
     isValidStationId,
     MANUAL_LIVE_REFRESH_CLIENT_DAILY_LIMIT,
 } from './policy';
-import { fetchTDX, fetchTDXWithCache, TDXServiceError } from './tdx';
+import {
+    fetchTDX,
+    fetchTDXWithCache,
+    getAccessToken,
+    TDXServiceError,
+} from './tdx';
 import {
     getLookbackIso,
     getNextTaipeiDate,
@@ -160,7 +165,10 @@ function toStations(data: TDXStation[]): Station[] {
     );
 }
 
-export async function refreshStations(env: Env) {
+export async function refreshStations(
+    env: Env,
+    authentication?: Promise<string | null>
+) {
     const data = await fetchTDX<TDXStation[] | { Stations?: TDXStation[] }>(
         env,
         'v3/Rail/TRA/Station',
@@ -171,6 +179,7 @@ export async function refreshStations(env: Env) {
             },
             tier: 'basic',
             caller: 'station-refresh',
+            authentication,
         }
     );
 
@@ -198,7 +207,11 @@ export async function refreshTimetable(env: Env, date = getTaipeiDate()) {
     return (await refreshTimetableSnapshot(env, date)).data;
 }
 
-async function refreshTimetableSnapshot(env: Env, date: string) {
+async function refreshTimetableSnapshot(
+    env: Env,
+    date: string,
+    authentication?: Promise<string | null>
+) {
     const path =
         date === getTaipeiDate()
             ? 'v3/Rail/TRA/DailyTrainTimetable/Today'
@@ -209,6 +222,7 @@ async function refreshTimetableSnapshot(env: Env, date: string) {
         },
         tier: 'basic',
         caller: 'daily-timetable-refresh',
+        authentication,
     });
     // One corrupt service must not poison every route derived from this day.
     const timetables = Array.isArray(data.TrainTimetables)
@@ -748,10 +762,12 @@ export async function refreshDailySnapshots(env: Env) {
     const today = getTaipeiDate();
     const tomorrow = getNextTaipeiDate();
 
+    // Keep pending I/O within this invocation. Only completed tokens are cached.
+    const authentication = getAccessToken(env);
     await Promise.all([
-        refreshStations(env),
-        refreshTimetableSnapshot(env, today),
-        refreshTimetableSnapshot(env, tomorrow),
+        refreshStations(env, authentication),
+        refreshTimetableSnapshot(env, today, authentication),
+        refreshTimetableSnapshot(env, tomorrow, authentication),
         pruneSnapshots(
             env,
             getRoutePruneCutoffDate(),

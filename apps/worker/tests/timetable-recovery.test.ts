@@ -625,3 +625,43 @@ for (const outcome of ['replaced', 'unavailable']) {
         }
     });
 }
+
+test('daily refresh shares one token only within the credential binding and retries failure', async () => {
+    const db = database([]);
+    const env = {
+        ...db.env,
+        TDX_CLIENT_ID: 'fixture',
+        TDX_CLIENT_SECRET: 'first',
+    };
+    const tokens: string[] = [];
+    let fail = true;
+    const upstream = spyOn(globalThis, 'fetch').mockImplementation(
+        async (url, init) => {
+            if (String(url).includes('/token')) {
+                const secret = new URLSearchParams(String(init?.body)).get(
+                    'client_secret'
+                )!;
+                tokens.push(secret);
+                if (fail) return new Response('', { status: 503 });
+                return Response.json({ access_token: secret });
+            }
+            expect(new Headers(init?.headers).get('Authorization')).toBe(
+                'Bearer ' + env.TDX_CLIENT_SECRET
+            );
+            return String(url).includes('/Station?')
+                ? Response.json(stations)
+                : Response.json({ TrainTimetables: [train] });
+        }
+    );
+    try {
+        await expect(refreshDailySnapshots(env)).rejects.toThrow('token');
+        fail = false;
+        await refreshDailySnapshots(env);
+        await refreshDailySnapshots(env);
+        env.TDX_CLIENT_SECRET = 'rotated';
+        await refreshDailySnapshots(env);
+        expect(tokens).toEqual(['first', 'first', 'rotated']);
+    } finally {
+        upstream.mockRestore();
+    }
+});

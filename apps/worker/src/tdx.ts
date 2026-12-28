@@ -3,8 +3,10 @@ import type { Env, TDXOptions, TDXResponse } from './types';
 const TOKEN_URL =
     'https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token';
 
-let cachedToken: string | null = null;
-let tokenExpiresAt = 0;
+const tokens = new WeakMap<
+    Env,
+    { id: string; secret: string; token: string; expires: number }
+>();
 
 export type TDXServiceErrorKind =
     | 'authentication'
@@ -60,13 +62,20 @@ function logTDXRequest(details: {
     );
 }
 
-async function getAccessToken(env: Env): Promise<string | null> {
+export async function getAccessToken(env: Env): Promise<string | null> {
     const now = Date.now();
-    if (cachedToken && now < tokenExpiresAt) {
-        return cachedToken;
-    }
+    const cached = tokens.get(env);
+    const id = env.TDX_CLIENT_ID,
+        secret = env.TDX_CLIENT_SECRET;
+    if (
+        cached &&
+        cached.id === id &&
+        cached.secret === secret &&
+        now < cached.expires
+    )
+        return cached.token;
 
-    if (!env.TDX_CLIENT_ID || !env.TDX_CLIENT_SECRET) {
+    if (!id || !secret) {
         console.warn(
             'TDX_CLIENT_ID or TDX_CLIENT_SECRET missing. Using Visitor Mode.'
         );
@@ -75,8 +84,8 @@ async function getAccessToken(env: Env): Promise<string | null> {
 
     const params = new URLSearchParams({
         grant_type: 'client_credentials',
-        client_id: env.TDX_CLIENT_ID,
-        client_secret: env.TDX_CLIENT_SECRET,
+        client_id: id,
+        client_secret: secret,
     });
 
     const response = await fetch(TOKEN_URL, {
@@ -107,10 +116,13 @@ async function getAccessToken(env: Env): Promise<string | null> {
         );
     }
 
-    cachedToken = data.access_token;
-    tokenExpiresAt = now + (data.expires_in ?? 3600) * 1000 - 60000;
-
-    return cachedToken;
+    tokens.set(env, {
+        id,
+        secret,
+        token: data.access_token,
+        expires: now + (data.expires_in ?? 3600) * 1000 - 60000,
+    });
+    return data.access_token;
 }
 
 export async function fetchTDXWithCache<T>(
@@ -126,7 +138,7 @@ export async function fetchTDXWithCache<T>(
         caller = 'daily-timetable-refresh',
     } = options;
 
-    const token = await getAccessToken(env);
+    const token = await (options.authentication ?? getAccessToken(env));
     const url = new URL(`https://tdx.transportdata.tw/api/${tier}/${path}`);
 
     Object.entries(searchParams).forEach(([key, value]) => {
