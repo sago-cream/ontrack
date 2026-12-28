@@ -99,21 +99,23 @@ each of those locales. It does not create a new store listing language.
 
 Store build numbers are allocated above all existing uploaded numeric builds/version
 codes, with a bootstrap floor for the first run. Candidate and publication workflows
-share a serialized queue. Each iOS archive reserves the candidate workflow run number
-times 100 plus its build attempt (1–99). Distribution retries reuse the sealed number.
-A rebuild whose reservation is already occupied or behind the store stops. Start a new
-candidate in that case. Keep this numbering range exclusive to this workflow and review
-the allocation before resetting its run counter. Noninteger historical iOS build numbers require an explicit
+share a serialized queue. Noninteger historical iOS build numbers require an explicit
 migration before automatic allocation. Xcode export is instructed to keep the allocated
 version/build unchanged, and both the actual app and widget plist are checked.
 
 ## Retry and rollback
 
 - If build/signing fails, fix the account/configuration and rerun the failed jobs.
-- If distribution or Apple processing fails, **rerun failed jobs**, preserving successful
-  build jobs and their artifacts. Distribution first checks whether the exact build is
-  already uploaded. It resumes processing/internal distribution without rebuilding.
-  If an upload accepted bytes before Apple lists them, allow processing time before retry.
+- On the first iOS upload, only a confirmed Apple duplicate for the exact
+  CFBundleVersion triggers a rebuild. The workflow adds one, checks both bundles,
+  replaces the sealed IPA, symbols and manifest, then uploads once more.
+- A second rejection or any other upload failure stops the job. Check Apple delivery
+  status before manually retrying an upload. A failed-job rerun uses the saved IPA
+  without incrementing again. If acceptance is uncertain or the number is occupied,
+  reconcile the delivery and start a new candidate instead of adopting a store build.
+- If processing or internal distribution fails after upload, **rerun failed jobs**.
+  TestFlight uses the successfully uploaded artifact without rebuilding or uploading.
+  Android distribution retries continue to use the archived bundle.
 - If publication fails after Worker verification, rerun publication with the same
   candidate run/attempt. Store delivery checks existing state and uses the same build/code.
   A publication failure does not withdraw a store submission that already succeeded.

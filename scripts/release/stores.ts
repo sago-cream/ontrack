@@ -131,23 +131,14 @@ export function apple() {
     });
 }
 export const relation = (type: string, id: string) => ({ data: { type, id } });
-export async function iosBuildNumber(api: Apple, run: string, attempt: string) {
-    // An archive can survive a failed upload, so store state alone cannot reserve its number.
-    if (!/^[1-9]\d*$/.test(run) || !/^[1-9]\d?$/.test(attempt))
-        throw new Error('Invalid candidate run or archive attempt.');
-    const reserved = Number(run) * 100 + Number(attempt);
+export async function iosBuildNumber(api: Apple) {
     const builds = await api.list(
         `/v1/builds?filter[app]=${config.iosAppId}&limit=200`
     );
-    const minimum = nextNumber(
+    return nextNumber(
         builds.map((b) => String(b.attributes.version)),
         config.minimumIosBuild
     );
-    if (reserved < Number(minimum) || reserved > 2100000000)
-        throw new Error(
-            'Reserved iOS build number is unavailable. Start a new candidate or review the numbering range.'
-        );
-    return String(reserved);
 }
 export async function findBuild(api: Apple, version: string, number: string) {
     const builds = await api.list(
