@@ -17,8 +17,9 @@ function duplicate(number: string) {
     return {
         code: -19232,
         userInfo: {
-            previousBundleVersion: number,
-            NSUnderlyingError:
+            'previousBundleVersion': number,
+            'iris-code': 'ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE',
+            'NSUnderlyingError':
                 'Error Domain=IrisAPI Code=-19241 UserInfo={status=409, source={\n pointer = "/data/attributes/cfBundleVersion";\n}, code=ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE, title=Duplicate}',
         },
     };
@@ -29,17 +30,45 @@ const rejection = failure(duplicate('44'));
 
 test('only an isolated duplicate of the attempted CFBundleVersion permits +1', () => {
     expect(retryNumber(1, rejection, '', '44', true)).toBe('45');
+    const withMeta = rejection.replace(
+        'title=Duplicate',
+        'title=Duplicate, meta={previousBundleVersion = 44;}'
+    );
+    expect(retryNumber(1, withMeta, '', '44', true)).toBe('45');
     expect(retryNumber(0, rejection, '', '44', true)).toBeUndefined();
     for (const response of [
+        rejection.replace(
+            'title=Duplicate',
+            'previousBundleVersion=43, title=Duplicate'
+        ),
         'timeout',
         '{}',
         failure({ code: 503 }),
         failure(duplicate('44'), { code: 503 }),
         failure(duplicate('43')),
+        rejection.replace(
+            '"previousBundleVersion"',
+            '"NSMultipleUnderlyingErrors":["timeout"],"previousBundleVersion"'
+        ),
+        rejection.replace(
+            '"iris-code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"',
+            '"iris-code":"TRANSIENT"'
+        ),
         rejection.replace('cfBundleVersion', 'cfBundleShortVersionString'),
         rejection.replace('DUPLICATE', 'INVALID'),
         rejection.replace('-19232', '-1'),
         rejection.replace('409', '503'),
+        rejection.replace('status=409', 'status=503, status=409'),
+        rejection.replace('code=ENTITY', 'code=OTHER, code=ENTITY'),
+        rejection.replace('pointer =', 'pointer = other; pointer ='),
+        rejection.replace(
+            'title=Duplicate',
+            'title=Duplicate} Error Domain=Network Code=-1 UserInfo={timeout'
+        ),
+        rejection.replace(
+            'title=Duplicate',
+            'title=Duplicate, meta={previousBundleVersion = 43;}'
+        ),
     ]) {
         expect(() => retryNumber(1, response, '', '44', true)).toThrow();
     }
