@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
     command,
     output,
+    projectWithVersion,
     publicationNotes,
     readCandidate,
     readNotes,
@@ -41,9 +42,7 @@ switch (operation) {
         );
         if (
             candidate.platforms.includes('ios') &&
-            [...project.matchAll(/MARKETING_VERSION = ([^;]+);/g)].some(
-                (m) => m[1] !== candidate.version
-            )
+            projectWithVersion(project, candidate.version) !== project
         )
             throw new Error(
                 'Xcode marketing version differs from the release candidate.'

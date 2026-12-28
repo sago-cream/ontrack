@@ -1,6 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-import { assertVersion, command, config, type Candidate } from './core';
+import {
+    assertVersion,
+    command,
+    config,
+    projectWithVersion,
+    type Candidate,
+} from './core';
 
 export function releaseNotes(
     commits: string[],
@@ -76,6 +82,10 @@ if (import.meta.main) {
                 ? ['worker', 'ios', 'android']
                 : ['worker', platforms as 'ios' | 'android'],
     };
+    const project = 'apps/ios/OnTrack.xcodeproj/project.pbxproj';
+    const updatedProject = candidate.platforms.includes('ios')
+        ? projectWithVersion(readFileSync(project, 'utf8'), version)
+        : null;
     mkdirSync('release/notes', { recursive: true });
     writeFileSync(
         'release/candidate.json',
@@ -92,15 +102,7 @@ if (import.meta.main) {
         'release/changes.md',
         `Changes since ${previousVersion} (${previousSha})\n\n${commits.map((c) => `- ${c}`).join('\n')}\n`
     );
-    const project = 'apps/ios/OnTrack.xcodeproj/project.pbxproj';
-    if (candidate.platforms.includes('ios'))
-        writeFileSync(
-            project,
-            readFileSync(project, 'utf8').replace(
-                /MARKETING_VERSION = [^;]+;/g,
-                `MARKETING_VERSION = ${version};`
-            )
-        );
+    if (updatedProject) writeFileSync(project, updatedProject);
     console.log(
         `Prepared ${version}; review release/notes before merging the release PR.`
     );

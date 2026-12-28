@@ -13,15 +13,26 @@ export function checkScope(paths: string[], projectDiff: () => string) {
     if (!paths.includes(manifest)) return;
     const mixed = paths.filter((path) => !allowed.has(path));
     if (mixed.includes(project)) {
-        const edits = projectDiff()
-            .split('\n')
-            .filter((line) => /^[+-]/.test(line))
-            .slice(2);
-        if (
-            edits.length &&
-            edits.every((line) =>
-                /^[+-]\s*MARKETING_VERSION = \d+\.\d+\.\d+;$/.test(line)
+        const hunks = projectDiff()
+            .split(/^@@.*$/m)
+            .slice(1);
+        const version =
+            /^[ \t]*MARKETING_VERSION[ \t]*=[ \t]*(\d+\.\d+\.\d+);$/;
+        const replacements = hunks.map((hunk) => {
+            const edits = hunk.split('\n').filter((line) => /^[+-]/.test(line));
+            if (
+                edits.length !== 2 ||
+                !edits[0].startsWith('-') ||
+                !edits[1].startsWith('+') ||
+                !version.test(edits[0].slice(1))
             )
+                return null;
+            return edits[1].slice(1).match(version)?.[1];
+        });
+        if (
+            replacements.length === 4 &&
+            replacements[0] &&
+            new Set(replacements).size === 1
         ) {
             mixed.splice(mixed.indexOf(project), 1);
         }

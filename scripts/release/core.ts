@@ -206,3 +206,35 @@ export function output(name: string, value: string) {
         });
     else console.log(`${name}=${value}`);
 }
+
+// The app and widget each pin their version in Debug and Release.
+export function projectWithVersion(project: string, version: string) {
+    const expected = new Set(
+        [config.bundleId, config.bundleId + '.widget'].flatMap((id) =>
+            ['Debug', 'Release'].map((name) => id + ':' + name)
+        )
+    );
+    const assignment = /^(\s*MARKETING_VERSION\s*=\s*)(\d+\.\d+\.\d+)(\s*;)/gm;
+    for (const [, settings, name] of project.matchAll(
+        /buildSettings\s*=\s*\{([^{}]*)\};\s*name\s*=\s*(Debug|Release);/g
+    )) {
+        const id = settings.match(
+            /PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;\s]+);/
+        )?.[1];
+        if (id && settings.match(assignment)?.length === 1)
+            expected.delete(id + ':' + name);
+    }
+    if (expected.size || project.match(/\bMARKETING_VERSION\b/g)?.length !== 4)
+        throw new Error(
+            'Missing or duplicate Xcode marketing version assignment.'
+        );
+    if (
+        new Set(Array.from(project.matchAll(assignment), (m) => m[2])).size !==
+        1
+    )
+        throw new Error('Inconsistent Xcode marketing versions.');
+    return project.replace(
+        assignment,
+        (_, prefix, _old, suffix) => prefix + version + suffix
+    );
+}

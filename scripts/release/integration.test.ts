@@ -60,10 +60,14 @@ test('preparation workflow accepts an omitted version and rejects a reused versi
             root,
             'apps/ios/OnTrack.xcodeproj/project.pbxproj'
         );
-        writeFileSync(
-            project,
-            'MARKETING_VERSION = 0.5.2;\nMARKETING_VERSION = 0.5.2;\n'
+        const initial = readFileSync(
+            'apps/ios/OnTrack.xcodeproj/project.pbxproj',
+            'utf8'
+        ).replace(
+            /MARKETING_VERSION\s*=\s*[^;]+;/g,
+            'MARKETING_VERSION=0.5.2;'
         );
+        writeFileSync(project, initial);
         run(['git', 'init', '--initial-branch=main']);
         run(['git', 'config', 'user.name', 'Release Fixture']);
         run(['git', 'config', 'user.email', 'fixture@example.invalid']);
@@ -121,13 +125,34 @@ test('preparation workflow accepts an omitted version and rejects a reused versi
             previousSha: baseline,
             platforms: ['worker', 'ios'],
         });
-        expect(readFileSync(project, 'utf8').match(/0\.5\.3/g)?.length).toBe(2);
+        const prepared = readFileSync(project, 'utf8');
+        expect(
+            prepared.match(/MARKETING_VERSION\s*=\s*0\.5\.3;/g)
+        ).toHaveLength(4);
         expect(
             readFileSync(join(root, 'release/notes/zh-TW.txt'), 'utf8')
         ).toContain('停駛');
         expect(run([process.execPath, check, 'check'])).toContain(
             'version=0.5.3'
         );
+        for (const broken of [
+            prepared.replace(/MARKETING_VERSION[^;]+;/, ''),
+            prepared.replace(/MARKETING_VERSION[^;]+;/g, ''),
+            prepared.replace(
+                /MARKETING_VERSION[^;]+;/,
+                'MARKETING_VERSION=0.5.2;'
+            ),
+            prepared.replace(
+                /MARKETING_VERSION[^;]+;/,
+                'MARKETING_VERSION=0.5.3;\nMARKETING_VERSION=0.5.3;'
+            ),
+        ]) {
+            writeFileSync(project, broken);
+            expect(() => run([process.execPath, check, 'check'])).toThrow(
+                'marketing version'
+            );
+        }
+        writeFileSync(project, prepared);
         expect(() => run([process.execPath, script, '0.5.2'])).toThrow(
             'Release version must increase.'
         );
