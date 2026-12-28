@@ -11,7 +11,8 @@ import {
 import {
     ensureRouteTimetable,
     ensureStations,
-    ensureTimetable,
+    ensureTimetableSnapshot,
+    filterRouteTimetables,
     getCachedRouteTimetable,
     getLiveBoardPolicy,
     getLiveBoardSnapshot,
@@ -541,18 +542,19 @@ async function handleSchedule(
         liveData.status === 'fresh' && liveBoard
             ? new Map(Object.entries(liveBoard.data.delays))
             : new Map<string, number>();
+    let direct = routeResult.timetables;
+    let scheduleSnapshotFetchedAt = routeResult.snapshotFetchedAt;
     let connections;
     if (
         url.searchParams.get('connections') === '1' &&
         routeResult.cacheStatus !== 'warming'
     ) {
         try {
-            connections = connectionTrains(
-                await ensureTimetable(env, queryDate),
-                origin,
-                dest,
-                delayMap
-            );
+            // The national snapshot may have changed since the route cache hit.
+            const daily = await ensureTimetableSnapshot(env, queryDate);
+            connections = connectionTrains(daily.data, origin, dest, delayMap);
+            direct = filterRouteTimetables(daily.data, origin, dest);
+            scheduleSnapshotFetchedAt = daily.fetched_at;
         } catch (error) {
             // Serving an existing route is still possible during a national
             // timetable outage. Avoid triggering legacy station-pair probes.
@@ -560,7 +562,7 @@ async function handleSchedule(
             connections = { first: [], second: [], failed: true };
         }
     }
-    const trains = routeResult.timetables
+    const trains = direct
         .map((t) =>
             mapTrainToAppTrainInfo(t, origin, dest, delayMap, routeFares)
         )
@@ -568,7 +570,7 @@ async function handleSchedule(
         .sort((a, b) => a.departureTime.localeCompare(b.departureTime));
     const meta: ScheduleMeta = {
         scheduleCacheStatus: routeResult.cacheStatus,
-        scheduleSnapshotFetchedAt: routeResult.snapshotFetchedAt,
+        scheduleSnapshotFetchedAt,
         liveDataStatus: liveData.status,
         liveDataFetchedAt: liveData.fetchedAt,
         liveDataAgeSeconds: liveData.ageSeconds,
