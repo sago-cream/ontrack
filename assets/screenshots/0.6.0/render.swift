@@ -50,32 +50,31 @@ func label(
 }
 let names = ["01-trains", "02-widgets", "03-transfer", "04-share", "05-delay"]
 let zh = [
-  ["打開就有", "下一班車", "自動定位，預測常去的車站"],
-  ["連 App 都", "不用開", "在主畫面比較班次和票價"],
-  ["轉乘更快", "也幫你找", "在哪換車、等多久，一目了然"],
-  ["一鍵分享", "抵達時間", "選好車次，訊息就寫好了"],
-  ["火車誤點", "即時更新", "直接看預計幾點到"],
+  ["搭台鐵", "不用再輸入車站", "自動定位起點，依搭車習慣預測目的地"],
+  ["下一班車", "就在主畫面", "小工具讓你連 App 都不用開"],
+  ["轉乘更快？", "幫你找好"],
+  ["一鍵分享", "抵達時間"],
+  ["火車誤點", "即時更新"],
 ]
 let en = [
-  ["Your next train", "at a glance", "OnTrack finds your station and learns your routes."],
-  ["Check trains", "without a tap", "Compare departures on your Home Screen."],
-  ["Get there sooner", "with a transfer", "See where to change and how long you have."],
-  ["Share your ETA", "in one tap", "Pick a train and your message is ready."],
-  ["Live delays", "Updated ETAs", "Check the latest arrival time before you leave."],
+  ["Your usual route", "No typing needed", "OnTrack finds your station and learns your trips."],
+  ["Train times on", "your Home Screen", "Check the widget without opening the app."],
+  ["Faster with a transfer?", "We’ll find it"],
+  ["Share your ETA", "in one tap"],
+  ["Live delays", "Updated ETAs"],
 ]
 let blue = color(0x357DE9)
 let deep = color(0x1858B8)
 let navy = color(0x0F172A)
 let ice = color(0xE1ECFC)
 let sky = color(0xA9CCFF)
-let iconFile = "../../../apps/ios/OnTrack/Assets.xcassets/AppIcon.appiconset/icon-1024"
 
 func panel(_ rect: CGRect, radius: CGFloat = 76, fill: NSColor = .white, content: () -> Void) {
   let ctx = NSGraphicsContext.current!.cgContext
   let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
   ctx.saveGState()
   ctx.setShadow(
-    offset: CGSize(width: 0, height: -18), blur: 45, color: navy.withAlphaComponent(0.16).cgColor)
+    offset: CGSize(width: 0, height: -24), blur: 54, color: navy.withAlphaComponent(0.19).cgColor)
   fill.setFill()
   path.fill()
   ctx.restoreGState()
@@ -85,28 +84,50 @@ func panel(_ rect: CGRect, radius: CGFloat = 76, fill: NSColor = .white, content
   ctx.restoreGState()
 }
 
-func track(_ index: Int, _ width: CGFloat, _ y: CGFloat, _ bg: NSColor, _ tint: NSColor) {
-  let rail = NSBezierPath()
-  rail.move(to: CGPoint(x: 0, y: y))
-  rail.line(to: CGPoint(x: width * 0.65, y: y))
-  rail.curve(
-    to: CGPoint(x: width * 0.84, y: y - 108),
-    controlPoint1: CGPoint(x: width * 0.74, y: y),
-    controlPoint2: CGPoint(x: width * 0.75, y: y - 108))
-  rail.line(to: CGPoint(x: width, y: y - 108))
-  tint.setStroke()
-  rail.lineWidth = 14
-  rail.stroke()
-  for j in names.indices {
-    let r: CGFloat = index == j ? 35 : 22
-    let stop = NSBezierPath(
-      ovalIn: CGRect(
-        x: width * (0.1 + CGFloat(j) * 0.112) - r, y: y - r, width: r * 2, height: r * 2))
-    (index == j ? tint : bg).setFill()
-    stop.fill()
-    stop.lineWidth = 12
-    stop.stroke()
+func center(
+  _ text: String, _ mid: CGFloat, _ y: CGFloat, _ pt: CGFloat, _ ink: NSColor, _ width: CGFloat
+) {
+  var size = pt
+  while size > 0 {
+    let attrs: [NSAttributedString.Key: Any] = [
+      .font: NSFont.systemFont(ofSize: size, weight: .bold), .kern: -size * 0.025,
+      .foregroundColor: ink,
+    ]
+    let measured = (text as NSString).size(withAttributes: attrs).width
+    if measured <= width {
+      (text as NSString).draw(at: CGPoint(x: mid - measured / 2, y: y), withAttributes: attrs)
+      return
+    }
+    size -= 1
   }
+}
+
+// Use a single, undistorted screenshot inside each bezel.
+func device(_ file: String, _ rect: CGRect, pad: Bool) {
+  let rim: CGFloat = pad ? 46 : 24
+  let radius: CGFloat = pad ? 54 : rect.width * 0.142
+  let body = rect.insetBy(dx: -rim, dy: -rim)
+  panel(body.insetBy(dx: -6, dy: -6), radius: radius + rim + 6, fill: color(0x9AA7BA)) {
+    let bezel = NSBezierPath(roundedRect: body, xRadius: radius + rim, yRadius: radius + rim)
+    color(0x080B12).setFill()
+    bezel.fill()
+    NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
+    photo(file, rect)
+  }
+}
+
+// A single brand line travels behind the device rather than dividing the screen.
+func route(_ w: CGFloat, _ y: CGFloat, _ drop: CGFloat, _ tint: NSColor) {
+  let line = NSBezierPath()
+  line.move(to: CGPoint(x: 0, y: y))
+  line.line(to: CGPoint(x: w * 0.24, y: y))
+  line.curve(
+    to: CGPoint(x: w * 0.76, y: y - drop), controlPoint1: CGPoint(x: w * 0.47, y: y),
+    controlPoint2: CGPoint(x: w * 0.53, y: y - drop))
+  line.line(to: CGPoint(x: w, y: y - drop))
+  line.lineWidth = 22
+  tint.setStroke()
+  line.stroke()
 }
 
 func poster(_ i: Int, english: Bool, pad: Bool = false) -> String {
@@ -115,126 +136,105 @@ func poster(_ i: Int, english: Bool, pad: Bool = false) -> String {
   let source = "source/otstore-" + (pad ? "pad-" : "phone-") + lang + "-"
   let w: CGFloat = pad ? 2064 : 1320
   let h: CGFloat = pad ? 2752 : 2868
-  canvas(Int(w), Int(h), output) { ctx in
+  let mid = w / 2
+  let margin: CGFloat = pad ? 140 : 84
+  let title = (english ? en : zh)[i]
+  canvas(Int(w), Int(h), output) { _ in
+    let page = CGRect(x: 0, y: 0, width: w, height: h)
+    let light = i == 1 || i == 4
+    let ink: NSColor = light ? navy : .white
+    let accent: NSColor = light ? deep : (i == 2 ? sky : .white)
     let bg = [deep, ice, navy, deep, ice][i]
-    let ink = i == 1 || i == 4 ? navy : NSColor.white
-    let accent = [NSColor.white, deep, sky, NSColor.white, deep][i]
     bg.setFill()
-    CGRect(x: 0, y: 0, width: w, height: h).fill()
-    if i == 0 && !pad {
-      let icon = CGRect(x: 96, y: 86, width: 100, height: 100)
-      panel(icon, radius: 23) { photo(iconFile, icon) }
-      label(english ? "OnTrack  /  Taiwan Railways" : "OnTrack  /  台鐵時刻表", 228, 97, 58, ink, 990)
-    }
-    let titles = (english ? en : zh)[i]
-    let x: CGFloat = pad ? 156 : 96
-    let y: CGFloat = pad ? 56 : (i == 0 ? 248 : 126)
-    let size: CGFloat = pad ? 159 : (english ? 132 : 182)
-    let step: CGFloat = pad ? 192 : (english ? 183 : 215)
-    label(titles[0], x, y, size, ink, w - 2 * x)
-    label(titles[1], x, y + step, size, accent, w - 2 * x)
-    if !pad {
-      label(titles[2], x, y + step * 2 + 50, english ? 49 : 60, ink, w - 2 * x)
-    }
-    track(i, w, pad ? 555 : 1000, bg, [sky, blue, blue, sky, blue][i])
-    func crop(_ scene: String, _ top: CGFloat, _ offset: CGFloat, _ height: CGFloat) {
-      let rect = CGRect(x: 62, y: top, width: w - 124, height: height)
-      let scale = rect.width / 1320
-      panel(rect) {
-        photo(
-          source + scene,
-          CGRect(x: rect.minX, y: top - offset * scale, width: rect.width, height: 2868 * scale))
-      }
-    }
-    if pad {
-      func tabletCrop(_ scene: String, _ y: CGFloat, _ offset: CGFloat, _ height: CGFloat) {
-        let scale: CGFloat = 1814 / 1100
-        panel(CGRect(x: 125, y: y, width: 1814, height: height)) {
-          photo(
-            source + scene,
-            CGRect(
-              x: (w - 2064 * scale) / 2, y: y - offset * scale, width: 2064 * scale,
-              height: 2752 * scale))
-        }
-      }
-      switch i {
-      case 0:
-        tabletCrop("direct", 700, 178, 460)
-        tabletCrop("direct", 1240, 1860, 1400)
-      case 1:
-        for (j, widget) in ["widget", "routes"].enumerated() {
-          let rect = CGRect(
-            x: 172, y: 780 + CGFloat(j) * 947, width: 1720, height: 1720 * 170 / 364)
-          panel(rect, radius: 110) { photo("source/" + lang + "-" + widget, rect) }
-        }
-      case 2:
-        tabletCrop("transfer", 700, 1545, 1950)
-      case 3:
-        tabletCrop("transfer", 700, 1640, 840)
-        tabletCrop("transfer", 1610, 2475, 355)
-        panel(
-          CGRect(x: 125, y: 2070, width: english ? 980 : 580, height: 220), radius: 105, fill: ice
-        ) {
-          label(english ? "When do you get in?" : "幾點到？", 205, 2120, 92, navy, english ? 825 : 425)
-        }
-        let left: CGFloat = english ? 590 : 1080
-        panel(CGRect(x: left, y: 2380, width: 1939 - left, height: 250), radius: 120) {
-          label(
-            english ? "Arrive at Taichung at 11:56" : "11:56到臺中", left + 78, 2438, 100, deep,
-            1784 - left)
-        }
-      default:
-        label("06:58", 177, 905, 228, navy, 660)
-        label("→", 890, 875, 240, blue, 302)
-        label("07:02", 1220, 845, 300, deep, 720)
-        tabletCrop("delay", 1540, 1866, 1032)
-      }
+    page.fill()
+    if i == 0 {
+      NSGradient(starting: deep, ending: blue)!.draw(in: page, angle: 82)
+      center(title[0], mid, 55, english ? 142 : 155, .white, w - 140)
+      center(title[1], mid, 233, english ? 148 : 156, .white, w - 132)
+      center(title[2], mid, 452, pad ? 75 : 68, .white, w - 140)
+      let height: CGFloat = h - 720
+      let width = height * (pad ? 2064 / 2752 : 1320 / 2868)
+      route(w, h * 0.77, h * 0.36, sky.withAlphaComponent(0.55))
+      device(
+        source + "transfer", CGRect(x: mid - width / 2, y: 625, width: width, height: height),
+        pad: pad)
       return
     }
+    let font: CGFloat = pad ? 187 : (english ? 137 : 191)
+    let top: CGFloat = pad ? 99 : 144
+    let step: CGFloat = pad ? 217 : (english ? 174 : 222)
+    label(title[0], margin, top, font, ink, w - 2 * margin)
+    label(title[1], margin, top + step, font, accent, w - 2 * margin)
+    func detail(_ scene: String, top: CGFloat, offset: CGFloat, height: CGFloat) {
+      let frame = CGRect(x: margin - 20, y: top, width: w - 2 * margin + 40, height: height)
+      let scale = frame.width / (pad ? 1100 : 1320)
+      let width = (pad ? 2064 : 1320) * scale
+      panel(frame) {
+        photo(
+          source + scene,
+          CGRect(
+            x: mid - width / 2, y: top - offset * scale, width: width,
+            height: (pad ? 2752 : 2868) * scale))
+      }
+    }
     switch i {
-    case 0:
-      crop("direct", 1190, 347, 405)
-      crop("direct", 1650, 1510, 1128)
     case 1:
-      // Show both medium widgets against an abstract Home Screen wallpaper.
-      let phone = CGRect(x: 72, y: 1120, width: 1176, height: 2400)
-      panel(phone, radius: 158, fill: navy) {
-        let screen = phone.insetBy(dx: 20, dy: 20)
-        NSBezierPath(roundedRect: screen, xRadius: 138, yRadius: 138).addClip()
-        NSGradient(starting: deep, ending: sky)!.draw(in: screen, angle: 62)
-        blue.setFill()
-        NSBezierPath(ovalIn: CGRect(x: 300, y: 1940, width: 2100, height: 2100)).fill()
-        navy.setFill()
-        NSBezierPath(
-          roundedRect: CGRect(x: 497, y: 1170, width: 326, height: 88), xRadius: 44, yRadius: 44
-        ).fill()
-        for (j, widget) in ["widget", "routes"].enumerated() {
-          let top = 1370 + CGFloat(j) * 710
-          let rect = CGRect(x: 152, y: top, width: 1016, height: 1016 * 170 / 364)
-          panel(rect, radius: 72) { photo("source/" + lang + "-" + widget, rect) }
-          label("OnTrack", 570, top + 500, 42, .white, 220)
-        }
-      }
-    case 2:
-      crop("transfer", 1127, 1045, 1651)
-    case 3:
-      crop("transfer", 1130, 1195, 667)
-      crop("transfer", 1835, 2423, 334)
-      let incoming = english ? "When do you get in?" : "幾點到？"
-      let outgoing = english ? "Arrive at Taichung at 11:56" : "11:56到臺中"
-      let width: CGFloat = english ? 840 : 490
-      panel(CGRect(x: 78, y: 2250, width: width, height: 210), radius: 98, fill: ice) {
-        label(incoming, 145, 2298, 84, navy, width - 130)
-      }
-      let left: CGFloat = english ? 168 : 455
-      panel(CGRect(x: left, y: 2530, width: 1242 - left, height: 228), radius: 108) {
-        label(outgoing, left + 68, 2586, 87, deep, 1242 - left - 135)
+      label(title[2], margin, top + 2 * step + 54, pad ? 75 : 68, ink, w - 2 * margin)
+      // The background is artwork. Only the real SwiftUI widget carries train data.
+      let base: CGFloat = pad ? 1620 : 1700
+      let path = NSBezierPath()
+      path.move(to: CGPoint(x: 0, y: base))
+      path.curve(
+        to: CGPoint(x: w, y: base - 590), controlPoint1: CGPoint(x: w * 0.58, y: base),
+        controlPoint2: CGPoint(x: w * 0.42, y: base - 590))
+      path.line(to: CGPoint(x: w, y: h))
+      path.line(to: CGPoint(x: 0, y: h))
+      path.close()
+      NSGradient(starting: blue, ending: deep)!.draw(in: path, angle: 83)
+      route(w, h - 235, 420, sky.withAlphaComponent(0.38))
+      let widget = CGRect(x: 54, y: pad ? 850 : 1185, width: w - 108, height: (w - 108) * 170 / 364)
+      panel(widget, radius: widget.width * 0.077) { photo("source/" + lang + "-widget", widget) }
+      center("OnTrack", mid, widget.maxY + 52, 72, .white, 760)
+    case 2, 4:
+      let transfer = i == 2
+      let from = transfer ? "12:04" : "06:58"
+      let to = transfer ? "11:56" : "07:02"
+      let a = transfer ? (english ? "Direct" : "直達") : (english ? "Scheduled" : "原訂抵達")
+      let b = transfer ? (english ? "Via Hsinchu" : "新竹轉乘") : (english ? "Updated" : "預計抵達")
+      let y: CGFloat = pad ? 662 : (transfer ? 720 : 845)
+      let pt: CGFloat = pad ? 246 : 175
+      let textSize: CGFloat = pad ? 74 : 57
+      center(a, w * 0.26, y, textSize, ink, w * 0.38)
+      center(b, w * 0.74, y, textSize, accent, w * 0.38)
+      center(from, w * 0.26, y + textSize * 1.38, pt, ink, w * 0.405)
+      center("→", mid, y + textSize * 1.46, pt * 0.8, transfer ? sky : blue, w * 0.12)
+      center(to, w * 0.74, y + textSize * 1.38, pt, accent, w * 0.405)
+      if transfer {
+        detail(
+          "transfer", top: pad ? 1130 : 1170, offset: pad ? 1536 : 1045, height: pad ? 1530 : 1598)
+      } else {
+        detail(
+          "delay", top: pad ? 1310 : 1510, offset: pad ? 1866 : 1510, height: pad ? 1034 : 1230)
       }
     default:
-      label("06:58", 88, 1190, 154, navy, 434)
-      label("→", 544, 1180, 146, blue, 175)
-      label("07:02", 730, 1150, 208, deep, 530)
-      crop("delay", 1550, 1510, 1228)
+      let arrival = pad ? "11:40" : "13:15"
+      let reply = english ? "Arrive at Taichung at " + arrival : arrival + "到臺中"
+      let incoming = english ? "When do you get in?" : "幾點到？"
+      let length: CGFloat = english ? 936 : 545
+      let start = w - margin - (english ? 1140 : 789)
+      panel(
+        CGRect(x: margin, y: pad ? 657 : 780, width: length, height: 211), radius: 102, fill: ice
+      ) {
+        center(incoming, margin + length / 2, pad ? 703 : 826, 88, navy, length - 116)
+      }
+      panel(
+        CGRect(x: start, y: pad ? 944 : 1080, width: w - margin - start, height: 238), radius: 112
+      ) {
+        center(
+          reply, (w - margin + start) / 2, pad ? 996 : 1132, 99, deep, w - margin - start - 100)
+      }
+      // The entire selection, including its matching share preview.
+      detail("direct", top: pad ? 1280 : 1530, offset: pad ? 1870 : 1510, height: pad ? 1355 : 1230)
     }
   }
   return output
@@ -259,5 +259,13 @@ canvas(1628, 868, "preview-ipad") { _ in
   CGRect(x: 0, y: 0, width: 1628, height: 868).fill()
   for (i, file) in tablets.enumerated() {
     photo(file, CGRect(x: 24 + 320 * (i % 5), y: 24 + 420 * (i / 5), width: 300, height: 400))
+  }
+}
+
+canvas(1580, 1140, "preview-search") { _ in
+  color(0xF8FAFC).setFill()
+  CGRect(x: 0, y: 0, width: 1580, height: 1140).fill()
+  for i in 0..<3 {
+    photo(phones[i], CGRect(x: 20 + 520 * i, y: 27, width: 500, height: 1086))
   }
 }
