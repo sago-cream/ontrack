@@ -237,27 +237,21 @@ export async function submitApple(
         `/v1/apps/${config.iosAppId}/appStoreVersions?filter[platform]=IOS&filter[versionString]=${version}`
     );
     let release = versions[0];
-    if (!release)
-        release = await api.create(
-            'appStoreVersions',
-            {
-                platform: 'IOS',
-                versionString: version,
-                releaseType: 'AFTER_APPROVAL',
-            },
-            { app: relation('apps', config.iosAppId) }
-        );
-    const attached = (
-        await api.request(
-            `/v1/appStoreVersions/${release.id}/relationships/build`
-        )
-    ).data as Resource | null;
-    const editable = [
-        'PREPARE_FOR_SUBMISSION',
-        'DEVELOPER_REJECTED',
-        'REJECTED',
-        'METADATA_REJECTED',
-    ].includes(String(release.attributes.appStoreState));
+    const attached = !release
+        ? null
+        : ((
+              await api.request(
+                  `/v1/appStoreVersions/${release.id}/relationships/build`
+              )
+          ).data as Resource | null);
+    const editable =
+        !release ||
+        [
+            'PREPARE_FOR_SUBMISSION',
+            'DEVELOPER_REJECTED',
+            'REJECTED',
+            'METADATA_REJECTED',
+        ].includes(String(release.attributes.appStoreState));
     if (!editable) {
         if (
             attached?.id === build.id &&
@@ -274,6 +268,54 @@ export async function submitApple(
             'This App Store version is not editable or uses a different build.'
         );
     }
+    if (attached && attached.id !== build.id) {
+        const current = (await api.request(`/v1/builds/${attached.id}`))
+            .data as Resource;
+        const previous = String(current.attributes.version);
+        const proposed = String(build.attributes.version);
+        if (
+            !/^\d+$/.test(previous) ||
+            !/^\d+$/.test(proposed) ||
+            Number(previous) >= Number(proposed)
+        )
+            throw new Error('Cannot safely replace the attached build.');
+    }
+    const submissions = await api.list(
+        `/v1/reviewSubmissions?filter[app]=${config.iosAppId}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW`
+    );
+    let submission: Resource | undefined;
+    let needsItem = true;
+    for (const draft of submissions) {
+        const items = await api.list(
+            `/v1/reviewSubmissions/${draft.id}/items?include=appStoreVersion`
+        );
+        const forVersion = items.filter(
+            (i) =>
+                (
+                    i.relationships?.appStoreVersion?.data as
+                        | { id: string }
+                        | undefined
+                )?.id === release?.id && !!release
+        );
+        if (items.length && (forVersion.length !== 1 || items.length !== 1))
+            throw new Error(
+                'Existing review submission contains other items. Resolve it in App Store Connect.'
+            );
+        if (!submission || forVersion.length) {
+            submission = draft;
+            needsItem = forVersion.length === 0;
+        }
+    }
+    if (!release)
+        release = await api.create(
+            'appStoreVersions',
+            {
+                platform: 'IOS',
+                versionString: version,
+                releaseType: 'AFTER_APPROVAL',
+            },
+            { app: relation('apps', config.iosAppId) }
+        );
     const localizations = await api.list(
         `/v1/appStoreVersions/${release.id}/appStoreVersionLocalizations`
     );
@@ -302,32 +344,6 @@ export async function submitApple(
         relation('builds', build.id)
     );
     await api.update(release, { releaseType: 'AFTER_APPROVAL' });
-    const submissions = await api.list(
-        `/v1/reviewSubmissions?filter[app]=${config.iosAppId}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW`
-    );
-    let submission: Resource | undefined;
-    let needsItem = true;
-    for (const draft of submissions) {
-        const items = await api.list(
-            `/v1/reviewSubmissions/${draft.id}/items?include=appStoreVersion`
-        );
-        const forVersion = items.filter(
-            (i) =>
-                (
-                    i.relationships?.appStoreVersion?.data as
-                        | { id: string }
-                        | undefined
-                )?.id === release.id
-        );
-        if (items.length && (forVersion.length !== 1 || items.length !== 1))
-            throw new Error(
-                'Existing review submission contains other items. Resolve it in App Store Connect.'
-            );
-        if (!submission || forVersion.length) {
-            submission = draft;
-            needsItem = forVersion.length === 0;
-        }
-    }
     if (!submission) {
         submission = await api.create(
             'reviewSubmissions',
@@ -416,6 +432,17 @@ export async function uploadPlay(
     const path = `/edits/${edit.id}`;
     let committed = false;
     try {
+        const track = await api.request(`${path}/tracks/internal`);
+        const releases = (track.releases ?? []) as {
+            versionCodes?: string[];
+            status?: string;
+        }[];
+        if (
+            releases.some((r) =>
+                r.versionCodes?.some((code) => Number(code) > Number(number))
+            )
+        )
+            throw new Error('A newer internal release prevents distribution.');
         const list = await api.request(`${path}/bundles`);
         let bundle = (
             list.bundles as
@@ -425,13 +452,8 @@ export async function uploadPlay(
         if (!bundle) bundle = await api.upload(String(edit.id), file);
         if (String(bundle.versionCode) !== number || bundle.sha256 !== hash)
             throw new Error('Play bundle differs from the sealed candidate.');
-        const track = await api.request(`${path}/tracks/internal`);
         if (
-            (
-                track.releases as
-                    | { versionCodes?: string[]; status?: string }[]
-                    | undefined
-            )?.some(
+            releases.some(
                 (r) =>
                     r.versionCodes?.includes(number) && r.status === 'completed'
             )
