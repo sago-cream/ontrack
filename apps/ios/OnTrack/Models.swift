@@ -457,6 +457,15 @@ struct TimeSelection: Equatable {
         )
     }
 
+    func rolledForward(at now: Date) -> TimeSelection {
+        let calendar = Formatters.taipeiCalendar
+        guard date < calendar.startOfDay(for: now) else { return self }
+        if mode == .now { return .current(date: now) }
+        let time = calendar.dateComponents([.hour, .minute], from: date)
+        let today = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: now)
+        return TimeSelection(mode: mode, date: today ?? now)
+    }
+
     var scheduleDate: Date {
         date
     }

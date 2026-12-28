@@ -2,6 +2,13 @@ import Foundation
 
 enum ScheduleAcquisitionTests {
     static func run() async throws {
+        let parser = ISO8601DateFormatter()
+        let midnight = parser.date(from: "2027-01-01T00:05:00+08:00")!
+        let yesterday = TimeSelection(mode: .arrival, date: parser.date(from: "2026-12-31T09:00:00+08:00")!)
+        let rolled = yesterday.rolledForward(at: midnight)
+        expect(rolled.scheduleTime == "09:00" && rolled.mode == .arrival, "preserve selected hour and mode")
+        expect(Formatters.scheduleDate.string(from: rolled.date) == "2027-01-01", "advance expired day in Taipei")
+        expect(rolled.rolledForward(at: midnight) == rolled, "keep valid service dates")
         try await returnsReadyScheduleWithoutRetry()
         try await retriesWarmingForegroundSchedule()
         try await stopsAfterWidgetRetryBudget()
