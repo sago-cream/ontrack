@@ -1,5 +1,5 @@
 const STATIONS_CACHE = 'api-stations-cache';
-const SCHEDULE_CACHE = 'api-schedule-cache';
+const SCHEDULE_CACHE = 'api-schedule-cache-v2';
 const KNOWN_CACHES = [STATIONS_CACHE, SCHEDULE_CACHE];
 const SCHEDULE_TIMEOUT_MS = 3000;
 
@@ -47,26 +47,119 @@ async function staleWhileRevalidate(request, cacheName) {
     return cached || fresh;
 }
 
-async function networkFirst(request, cacheName) {
-    const cache = await caches.open(cacheName);
-    const url = new URL(request.url);
+// Only overlapping requests need ordering. A newer successful response
+// supersedes earlier requests for either view of the same route.
+const pending = new Set();
+let writes = Promise.resolve();
 
+function routeKey(url) {
+    const params = new URL(url).searchParams;
+    return JSON.stringify(
+        ['origin', 'dest', 'date'].map((key) => params.get(key))
+    );
+}
+
+function today() {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(
+        new Date()
+    );
+}
+
+async function updateSchedule(request, response, cacheName, route) {
+    const cache = await caches.open(cacheName);
+    const date = today();
+    const keys = await cache.keys();
+    await Promise.all(
+        keys
+            .filter(
+                (key) =>
+                    routeKey(key.url) === route ||
+                    new URL(key.url).searchParams.get('date') < date
+            )
+            .map((key) => cache.delete(key))
+    );
+
+    const params = new URL(request.url).searchParams;
+    if (
+        params.get('refreshLive') === '1' ||
+        !params.get('date') ||
+        params.get('date') < date ||
+        /\bno-store\b/i.test(response.headers.get('Cache-Control') || '')
+    )
+        return;
+    await cache.put(request, response.clone());
+}
+
+async function offlineSchedule(request, cacheName) {
+    const params = new URL(request.url).searchParams;
+    if (
+        params.get('refreshLive') === '1' ||
+        !params.get('date') ||
+        params.get('date') < today()
+    )
+        return;
+    await writes;
+    const cache = await caches.open(cacheName);
+    const cached = await cache.match(request);
+    if (
+        cached?.status !== 200 ||
+        /\bno-store\b/i.test(cached.headers.get('Cache-Control') || '')
+    )
+        return;
+    const data = await cached.json();
+    if (
+        data.connections?.failed ||
+        data.meta?.scheduleCacheStatus === 'warming'
+    )
+        return;
+    for (const rows of [
+        data.trains,
+        data.connections?.first,
+        data.connections?.second,
+    ]) {
+        for (const row of rows ?? []) {
+            delete row.delay;
+            if (row.status === 'delayed' || row.status === 'on-time')
+                row.status = 'unknown';
+        }
+    }
+    if (data.meta) {
+        data.meta.liveDataStatus = 'unavailable';
+        data.meta.liveDataAgeSeconds = data.meta.liveDataFetchedAt = null;
+    }
+    return Response.json(data);
+}
+
+async function networkFirst(request, cacheName) {
+    const token = { route: routeKey(request.url), superseded: false };
+    pending.add(token);
     try {
-        const response = await withTimeout(fetch(request), SCHEDULE_TIMEOUT_MS);
-        if (
-            response.ok &&
-            response.status === 200 &&
-            url.searchParams.get('refreshLive') !== '1'
-        ) {
-            await cache.put(request, response.clone());
+        let response;
+        try {
+            response = await withTimeout(fetch(request), SCHEDULE_TIMEOUT_MS);
+        } catch (error) {
+            const fallback = await offlineSchedule(request, cacheName).catch(
+                () => null
+            );
+            if (fallback) return fallback;
+            throw error;
+        }
+        if (response.status === 200 && !token.superseded) {
+            for (const other of pending) {
+                if (other === token) break;
+                if (other.route === token.route) other.superseded = true;
+            }
+            // Storage failure must never substitute a stale response for a fresh one.
+            writes = writes
+                .then(() =>
+                    updateSchedule(request, response, cacheName, token.route)
+                )
+                .catch(() => {});
+            await writes;
         }
         return response;
-    } catch {
-        const cached = await cache.match(request);
-        if (cached) {
-            return cached;
-        }
-        throw new Error('Schedule request failed and no cache is available.');
+    } finally {
+        pending.delete(token);
     }
 }
 
