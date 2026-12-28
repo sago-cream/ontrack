@@ -95,6 +95,26 @@ export async function getSnapshotVersion(env: Env, key: string) {
         .first<Pick<SnapshotRow, 'fetched_at' | 'last_modified'>>();
 }
 
+export async function revalidateSnapshot(
+    env: Env,
+    previous: Snapshot<unknown>
+) {
+    // Only the version sent in If-Modified-Since was validated. Never rewrite its payload.
+    await env.DB.prepare(
+        `
+        update tdx_snapshots set fetched_at = ?, updated_at = current_timestamp
+        where key = ? and fetched_at = ? and last_modified = ?
+    `
+    )
+        .bind(
+            new Date().toISOString(),
+            previous.key,
+            previous.fetched_at,
+            previous.last_modified
+        )
+        .run();
+}
+
 export async function upsertSnapshot<T>(
     env: Env,
     key: string,
