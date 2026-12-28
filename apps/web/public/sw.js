@@ -50,6 +50,7 @@ async function staleWhileRevalidate(request, cacheName) {
 // Only overlapping requests need ordering. A newer successful response
 // supersedes earlier requests for either view of the same route.
 const pending = new Set();
+const failedInvalidations = new Set();
 let writes = Promise.resolve();
 
 function routeKey(url) {
@@ -131,30 +132,45 @@ async function offlineSchedule(request, cacheName) {
 }
 
 async function networkFirst(request, cacheName) {
-    const token = { route: routeKey(request.url), superseded: false };
+    const token = {
+        route: routeKey(request.url),
+        superseded: false,
+        reading: false,
+    };
     pending.add(token);
     try {
         let response;
         try {
             response = await withTimeout(fetch(request), SCHEDULE_TIMEOUT_MS);
         } catch (error) {
+            token.reading = true;
             const fallback = await offlineSchedule(request, cacheName).catch(
                 () => null
             );
-            if (fallback) return fallback;
+            if (
+                fallback &&
+                !token.superseded &&
+                !failedInvalidations.has(token.route)
+            )
+                return fallback;
             throw error;
         }
         if (response.status === 200 && !token.superseded) {
+            let earlier = true;
             for (const other of pending) {
-                if (other === token) break;
-                if (other.route === token.route) other.superseded = true;
+                if (other === token) earlier = false;
+                if (other.route === token.route && (earlier || other.reading))
+                    other.superseded = true;
             }
             // Storage failure must never substitute a stale response for a fresh one.
             writes = writes
                 .then(() =>
                     updateSchedule(request, response, cacheName, token.route)
                 )
-                .catch(() => {});
+                .then(
+                    () => failedInvalidations.delete(token.route),
+                    () => failedInvalidations.add(token.route)
+                );
             await writes;
         }
         return response;

@@ -144,3 +144,71 @@ test('an ordinary cancellation replaces the old schedule for offline searches', 
         trains: [{ trainNo: 'old', status: 'cancelled' }],
     });
 });
+
+test('a correction supersedes a fallback already being read', async () => {
+    const { cache, io, request } = setup();
+    let finish!: (r: Response) => void;
+    let started!: () => void;
+    const reading = new Promise<void>((done) => {
+        started = done;
+    });
+    cache.match = async () =>
+        new Promise<Response>((done) => {
+            finish = done;
+            started();
+        });
+    const slow = request();
+    await reading;
+    io.fetch = async () => response('corrected');
+    await request(route + '&refreshLive=1');
+    finish(response('old'));
+    await expect(slow).rejects.toThrow('offline');
+});
+
+test('failed invalidation blocks later fallback until a successful replacement', async () => {
+    const { entries, io, request } = setup();
+    entries.set(route, response('old'));
+    const open = io.open;
+    io.open = async () => {
+        throw new Error('unavailable');
+    };
+    io.fetch = async () => response('corrected');
+    await request(route + '&refreshLive=1');
+    io.open = open;
+    io.fetch = async () => {
+        throw new Error('offline');
+    };
+    await expect(request()).rejects.toThrow('offline');
+    io.fetch = async () => response('new');
+    await request();
+    io.fetch = async () => {
+        throw new Error('offline');
+    };
+    expect((await (await request()).json()).trains[0].trainNo).toBe('new');
+});
+
+test('a pending manual correction invalidates a later offline read', async () => {
+    const { cache, io, request } = setup();
+    let finish!: (r: Response) => void;
+    let started!: () => void;
+    const reading = new Promise<void>((done) => {
+        started = done;
+    });
+    cache.match = async () =>
+        new Promise<Response>((done) => {
+            finish = done;
+            started();
+        });
+    io.fetch = async () => {
+        await reading;
+        return response('corrected');
+    };
+    const correction = request(route + '&refreshLive=1');
+    io.fetch = async () => {
+        throw new Error('offline');
+    };
+    const slow = request();
+    await correction;
+    finish(response('old'));
+    await expect(slow).rejects.toThrow('offline');
+});
