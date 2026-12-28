@@ -88,6 +88,11 @@ class BundleContractTest(unittest.TestCase):
                 self.verify()
             self.manifest.write_text(original)
 
+    def test_wrong_version_name_with_matching_code_is_rejected(self):
+        self.replace_manifest('versionName="1.2.3"', 'versionName="1.2.4"')
+        with self.assertRaisesRegex(ValueError, 'ANDROID_VERSION_NAME'):
+            self.verify()
+
     def test_debug_package_is_rejected(self):
         self.replace_manifest('package="dev.hsichen.ontrack"', 'package="dev.hsichen.ontrack.debug"')
         with self.assertRaisesRegex(ValueError, 'package'):
