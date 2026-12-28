@@ -110,8 +110,9 @@ struct ContentView: View {
     @State private var clearedSelection = false
     private var isZh: Bool { AppLanguageSetting.current.isZh }
     @State private var selectedTrain: TrainInfo?
-    @State private var isLoadingStations = false
+    @State private var isLoadingStations = true
     @State private var isLoadingSchedule = false
+    @State private var hasResolvedFirstSchedule = false
     @State private var isRefreshingLive = false
     @State private var widgetScheduleMeta: ScheduleMeta?
     @State private var widgetScheduleFetchedAt: Date?
@@ -190,6 +191,14 @@ struct ContentView: View {
 
     private var canLoadSchedule: Bool {
         originStation != nil && destinationStation != nil
+    }
+
+    private var awaitingFirstSchedule: Bool {
+        guard !hasResolvedFirstSchedule else { return false }
+        if isLoadingStations {
+            return !destinationId.isEmpty && (!originId.isEmpty || !cachedOriginId.isEmpty)
+        }
+        return canLoadSchedule
     }
 
     private var shareMessage: String? {
@@ -297,12 +306,17 @@ struct ContentView: View {
                                     onRequestLocationAccess: promptForAutoDetectedOrigin,
                                     onSwap: swapStations
                                 )
-                                if canLoadSchedule && stationPicker == nil {
+                                if stationPicker == nil && (canLoadSchedule || awaitingFirstSchedule) {
                                     journeyList
                                         .frame(maxHeight: .infinity, alignment: .bottom)
                                 }
                             }
-                            .frame(maxWidth: OnTrackTheme.contentMaxWidth, minHeight: max(0, proxy.size.height - OnTrackTheme.space4))
+                            // Keep the controls at the top even before the bottom-aligned list exists.
+                            .frame(
+                                maxWidth: OnTrackTheme.contentMaxWidth,
+                                minHeight: max(0, proxy.size.height - OnTrackTheme.space4),
+                                alignment: .top
+                            )
                             .padding(.horizontal, OnTrackTheme.space5)
                             .padding(.top, OnTrackTheme.space3)
                             .frame(maxWidth: .infinity)
@@ -314,6 +328,7 @@ struct ContentView: View {
                         TrainBoardingPanel(
                             message: shareMessage,
                             selectedTrain: selectedTrain,
+                            isLoading: awaitingFirstSchedule || (isLoadingSchedule && trains.isEmpty),
                             canLoadSchedule: canLoadSchedule
                         )
                         .padding(.bottom, OnTrackTheme.space3)
@@ -577,8 +592,13 @@ struct ContentView: View {
             }
             .font(OnTrackFont.metadata)
             .foregroundStyle(OnTrackTheme.dimText)
+            // The first result may be an expanded transfer. Reveal the switch
+            // at its final position, never above a provisional three-row list.
+            .opacity(awaitingFirstSchedule ? 0 : 1)
+            .allowsHitTesting(!awaitingFirstSchedule)
+            .accessibilityHidden(awaitingFirstSchedule)
             TrainListView(
-                trains: trains, selectedTrain: selectedTrain, isLoading: isLoadingSchedule,
+                trains: trains, selectedTrain: selectedTrain, isLoading: isLoadingSchedule || awaitingFirstSchedule,
                 canLoadSchedule: canLoadSchedule, usePlainEmptyState: true,
                 onSelect: selectTrain, expandedTrainNo: expandedTrainNo,
                 stationNames: stationMap.mapValues(\.displayName)
@@ -599,6 +619,9 @@ struct ContentView: View {
         isLoadingSchedule = true
         defer {
             if requestID == id {
+                if !Task.isCancelled && key == scheduleTaskID {
+                    hasResolvedFirstSchedule = true
+                }
                 isLoadingSchedule = false
                 isRefreshingLive = false
             }
@@ -1623,14 +1646,14 @@ private struct TrainListView: View {
 
     var body: some View {
         Group {
-            if !canLoadSchedule {
-                emptyState(AppText.chooseRoute)
-            } else if isLoading && trains.isEmpty {
+            if isLoading && trains.isEmpty {
                 VStack(spacing: TrainPanelLayout.cardGap) {
                     ForEach(0..<3, id: \.self) { _ in
                         SkeletonTrainCard()
                     }
                 }
+            } else if !canLoadSchedule {
+                emptyState(AppText.chooseRoute)
             } else if trains.isEmpty {
                 emptyState(AppText.noTrainsAvailable)
             } else {
@@ -2271,6 +2294,7 @@ private func panelSectionHeader(_ title: String) -> some View {
 private struct TrainBoardingPanel: View {
     let message: String?
     let selectedTrain: TrainInfo?
+    let isLoading: Bool
     let canLoadSchedule: Bool
 
     var body: some View {
@@ -2290,17 +2314,21 @@ private struct TrainBoardingPanel: View {
     private var shareCard: some View {
         HStack(spacing: OnTrackTheme.space3) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(summaryLabel)
-                    .font(OnTrackFont.control)
-                    .foregroundStyle(selectedTrain == nil ? OnTrackTheme.dimText : OnTrackTheme.text)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .monospacedDigit()
+                if isLoading {
+                    SkeletonBar(width: 112, height: 16)
+                } else {
+                    Text(summaryLabel)
+                        .font(OnTrackFont.control)
+                        .foregroundStyle(selectedTrain == nil ? OnTrackTheme.dimText : OnTrackTheme.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .monospacedDigit()
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(summaryLabel)
+            .accessibilityLabel(isLoading ? AppText.loading : summaryLabel)
 
             ShareLink(item: message ?? "") {
                 Image(systemName: "square.and.arrow.up")

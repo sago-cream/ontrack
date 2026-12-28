@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23094" targetRuntime="iOS.CocoaTouch" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="ctr-LS-001">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23084"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="scn-LS-001">
+            <objects>
+                <viewController id="ctr-LS-001" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="app-LS-001">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <view userInteractionEnabled="NO" translatesAutoresizingMaskIntoConstraints="NO" id="rte-LS-001" userLabel="Station selector">
+                                <rect key="frame" x="20" y="131" width="353" height="113"/>
+                                <color key="backgroundColor" name="LaunchPanel"/>
+                                <constraints>
+                                    <constraint firstAttribute="height" constant="113" id="rte-ht-001"/>
+                                    <constraint firstAttribute="width" relation="lessThanOrEqual" constant="520" id="rte-wd-001"/>
+                                </constraints>
+                            </view>
+                            <view userInteractionEnabled="NO" translatesAutoresizingMaskIntoConstraints="NO" id="shr-LS-001" userLabel="Share panel">
+                                <rect key="frame" x="20" y="742" width="353" height="64"/>
+                                <color key="backgroundColor" name="LaunchPanel"/>
+                                <constraints>
+                                    <constraint firstAttribute="height" constant="64" id="shr-ht-001"/>
+                                </constraints>
+                            </view>
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="saf-LS-001"/>
+                        <color key="backgroundColor" name="LaunchBackground"/>
+                        <constraints>
+                            <constraint firstItem="rte-LS-001" firstAttribute="top" secondItem="saf-LS-001" secondAttribute="top" constant="72" id="rte-tp-001"/>
+                            <constraint firstItem="rte-LS-001" firstAttribute="centerX" secondItem="saf-LS-001" secondAttribute="centerX" id="rte-cx-001"/>
+                            <constraint firstItem="rte-LS-001" firstAttribute="width" secondItem="saf-LS-001" secondAttribute="width" priority="999" constant="-40" id="rte-wd-002"/>
+                            <constraint firstItem="shr-LS-001" firstAttribute="width" secondItem="rte-LS-001" secondAttribute="width" id="shr-wd-001"/>
+                            <constraint firstItem="shr-LS-001" firstAttribute="centerX" secondItem="rte-LS-001" secondAttribute="centerX" id="shr-cx-001"/>
+                            <constraint firstItem="saf-LS-001" firstAttribute="bottom" secondItem="shr-LS-001" secondAttribute="bottom" constant="12" id="shr-bt-001"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="rsp-LS-001" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+    <resources>
+        <namedColor name="LaunchBackground">
+            <color red="0.973" green="0.980" blue="0.988" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="LaunchPanel">
+            <color red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+    </resources>
+</document>
