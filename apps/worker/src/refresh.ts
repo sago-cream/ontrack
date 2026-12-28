@@ -7,6 +7,7 @@ import {
     hasRecentRouteTimeInterest,
     pruneSnapshots,
     reserveLiveRefreshCall,
+    revalidateSnapshot,
     upsertSnapshot,
 } from './d1';
 import {
@@ -386,14 +387,12 @@ async function refreshLiveBoardUncached(env: Env) {
         caller: 'live-board-refresh',
     });
 
-    if (response.notModified && previous) {
-        await upsertSnapshot(
-            env,
-            LIVE_BOARD_KEY,
-            previous.data,
-            response.lastModified
-        );
-        return previous.data;
+    if (response.notModified && previous?.last_modified) {
+        await revalidateSnapshot(env, previous);
+        const current = await getLiveBoardSnapshot(env);
+        if (!current)
+            throw new Error('Live board disappeared during revalidation');
+        return current.data;
     }
 
     const liveData =
