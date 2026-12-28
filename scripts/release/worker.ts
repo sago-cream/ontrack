@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { verify } from './core';
+import { command, verify } from './core';
 import { smoke } from './smoke';
 import { required } from './stores';
 
@@ -42,6 +42,26 @@ export async function deploymentTransaction(
 interface Deployment {
     versions: { version_id: string; percentage: number }[];
 }
+export function assertWorkerOrder(
+    bindings: Binding[],
+    sourceSha: string,
+    compare: (current: string, candidate: string) => string
+) {
+    const active = bindings.find((b) => b.name === 'RELEASE_SHA');
+    const current = active?.text;
+    if (
+        active?.type !== 'plain_text' ||
+        typeof current !== 'string' ||
+        !/^[0-9a-f]{40}$/.test(current) ||
+        !/^[0-9a-f]{40}$/.test(sourceSha)
+    )
+        throw new Error('Cannot verify the active Worker revision.');
+    if (current !== sourceSha && compare(current, sourceSha) !== 'ahead')
+        throw new Error(
+            'Worker candidate must descend from the active revision.'
+        );
+}
+
 export async function deployWorker(directory: string, sourceSha: string) {
     verify(directory, 'worker', sourceSha);
     const cfg = JSON.parse(required('WORKER_PRODUCTION_CONFIG'));
@@ -87,6 +107,15 @@ export async function deployWorker(directory: string, sourceSha: string) {
     const rollback = versions[0].version_id;
     const priorBindings = (await api<{ bindings: Binding[] }>('/settings'))
         .bindings;
+    assertWorkerOrder(priorBindings, sourceSha, (current, candidate) =>
+        command([
+            'gh',
+            'api',
+            `repos/${required('GITHUB_REPOSITORY')}/compare/${current}...${candidate}`,
+            '--jq',
+            '.status',
+        ])
+    );
     const priorSecrets = await api<{ name: string }[]>('/secrets');
     for (const binding of priorBindings) {
         if (['plain_text', 'json', 'secret_text'].includes(binding.type))
@@ -145,8 +174,20 @@ export async function deployWorker(directory: string, sourceSha: string) {
     try {
         await deploymentTransaction(
             async (operation) => {
-                if (operation === 'dry-run')
+                if (operation === 'dry-run') {
                     run(['deploy', '--dry-run', '--no-bundle']);
+                    const active = (
+                        await api<{ deployments: Deployment[] }>('/deployments')
+                    ).deployments[0]?.versions;
+                    if (
+                        active?.length !== 1 ||
+                        active[0].version_id !== rollback ||
+                        active[0].percentage !== 100
+                    )
+                        throw new Error(
+                            'Worker changed during verification. Recheck the active revision.'
+                        );
+                }
                 if (operation === 'deploy')
                     run(['deploy', '--no-bundle', '--message', sourceSha]);
                 if (operation === 'rollback') {
