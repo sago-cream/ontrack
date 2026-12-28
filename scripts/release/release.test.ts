@@ -186,7 +186,7 @@ describe('store authentication and allocation', () => {
                             id: 'x',
                             attributes: {
                                 version: url.searchParams.has('page')
-                                    ? '43'
+                                    ? '143'
                                     : '7',
                             },
                         },
@@ -197,7 +197,17 @@ describe('store authentication and allocation', () => {
                 })
             )
         );
-        expect(await iosBuildNumber(api)).toBe('44');
+        // A failed upload leaves the store unchanged. Both the next candidate
+        // and a rebuilt archive must still receive different numbers.
+        await expect(iosBuildNumber(api, '1', '1')).rejects.toThrow(
+            'new candidate'
+        );
+        expect(await iosBuildNumber(api, '2', '1')).toBe('201');
+        expect(await iosBuildNumber(api, '3', '1')).toBe('301');
+        expect(await iosBuildNumber(api, '2', '2')).toBe('202');
+        await expect(iosBuildNumber(api, '1', '100')).rejects.toThrow(
+            'attempt'
+        );
         const calls: string[] = [];
         const google = new Play(
             'fixture',

@@ -99,7 +99,11 @@ each of those locales. It does not create a new store listing language.
 
 Store build numbers are allocated above all existing uploaded numeric builds/version
 codes, with a bootstrap floor for the first run. Candidate and publication workflows
-share a serialized queue. Noninteger historical iOS build numbers require an explicit
+share a serialized queue. Each iOS archive reserves the candidate workflow run number
+times 100 plus its build attempt (1–99). Distribution retries reuse the sealed number.
+A rebuild whose reservation is already occupied or behind the store stops. Start a new
+candidate in that case. Keep this numbering range exclusive to this workflow and review
+the allocation before resetting its run counter. Noninteger historical iOS build numbers require an explicit
 migration before automatic allocation. Xcode export is instructed to keep the allocated
 version/build unchanged, and both the actual app and widget plist are checked.
 

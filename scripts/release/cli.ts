@@ -58,7 +58,11 @@ switch (operation) {
         output(
             'number',
             platform === 'ios'
-                ? await iosBuildNumber(apple())
+                ? await iosBuildNumber(
+                      apple(),
+                      required('GITHUB_RUN_NUMBER'),
+                      required('GITHUB_RUN_ATTEMPT')
+                  )
                 : await androidBuildNumber(await play())
         );
         break;
