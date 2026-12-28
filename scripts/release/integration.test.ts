@@ -9,6 +9,8 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
+import { seal } from './core';
 
 test('preparation workflow accepts an omitted version and rejects a reused version', () => {
     const root = mkdtempSync(join(tmpdir(), 'ontrack-prepare-test-'));
@@ -218,17 +220,19 @@ test('actual IPA app/widget versions are checked before publication', () => {
     const root = mkdtempSync(join(tmpdir(), 'ontrack-ipa-test-'));
     try {
         const file = join(root, 'fixture.ipa');
-        const create = Bun.spawnSync([
-            'python3',
-            '-c',
-            `import plistlib,sys,zipfile
+        const create = (wrongBundle: string) =>
+            Bun.spawnSync([
+                'python3',
+                '-c',
+                `import plistlib,sys,zipfile
 with zipfile.ZipFile(sys.argv[1],'w') as z:
  for path,bundle in [('Payload/OnTrack.app/Info.plist','dev.hsichen.ontrack'),('Payload/OnTrack.app/PlugIns/OnTrackWidget.appex/Info.plist','dev.hsichen.ontrack.widget')]:
-  z.writestr(path,plistlib.dumps(dict(CFBundleIdentifier=bundle,CFBundleShortVersionString='0.5.3',CFBundleVersion='6')))
+  z.writestr(path,plistlib.dumps(dict(CFBundleIdentifier=bundle,CFBundleShortVersionString='0.5.4' if bundle==sys.argv[2] else '0.5.3',CFBundleVersion='6')))
 `,
-            file,
-        ]);
-        expect(create.exitCode).toBe(0);
+                file,
+                wrongBundle,
+            ]);
+        expect(create('').exitCode).toBe(0);
         const args = [
             'python3',
             'scripts/release/verify-ipa.py',
@@ -243,6 +247,20 @@ with zipfile.ZipFile(sys.argv[1],'w') as z:
             stdout: 'pipe',
             stderr: 'pipe',
         });
+        for (const bundle of [
+            'dev.hsichen.ontrack',
+            'dev.hsichen.ontrack.widget',
+        ]) {
+            expect(create(bundle).exitCode).toBe(0);
+            const changed = Bun.spawnSync([...args, '6'], {
+                stdout: 'pipe',
+                stderr: 'pipe',
+            });
+            expect(changed.exitCode).toBe(1);
+            expect(changed.stderr.toString()).toContain(
+                'differs from the sealed candidate'
+            );
+        }
         expect(mismatch.exitCode).toBe(1);
         expect(mismatch.stderr.toString()).toContain(
             'differs from the sealed candidate'
@@ -251,3 +269,65 @@ with zipfile.ZipFile(sys.argv[1],'w') as z:
         rmSync(root, { recursive: true, force: true });
     }
 }, 20_000);
+
+test('publication rejects Android metadata inconsistent with an otherwise intact sealed bundle', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ontrack-verify-all-'));
+    try {
+        const source = 'a'.repeat(40);
+        const release = join(root, 'release');
+        const worker = join(root, 'release-artifacts/worker');
+        const android = join(root, 'release-artifacts/android');
+        mkdirSync(join(release, 'notes'), { recursive: true });
+        cpSync('release/config.json', join(release, 'config.json'));
+        for (const locale of ['zh-TW', 'en-US'])
+            writeFileSync(join(release, 'notes', locale + '.txt'), 'Reviewed');
+        writeFileSync(
+            join(release, 'candidate.json'),
+            JSON.stringify({
+                schemaVersion: 1,
+                version: '1.2.3',
+                platforms: ['worker', 'android'],
+                previousSha: source,
+                changesThroughSha: source,
+            })
+        );
+        for (const dir of [worker, android])
+            cpSync(release, dir, { recursive: true });
+        for (const path of ['bundle/index.js', 'assets/index.html']) {
+            mkdirSync(dirname(join(worker, path)), { recursive: true });
+            writeFileSync(join(worker, path), 'fixture');
+        }
+        seal(worker, 'worker', source, '0');
+        writeFileSync(join(android, 'app-release.aab'), 'bundle');
+        const run = (versionName: string) => {
+            writeFileSync(
+                join(android, 'release-manifest.json'),
+                JSON.stringify({
+                    versionName,
+                    versionCode: 17,
+                    commit: source,
+                    webBuild: { showcase: false },
+                    sha256: createHash('sha256').update('bundle').digest('hex'),
+                })
+            );
+            seal(android, 'android', source, '17');
+            return Bun.spawnSync(
+                [process.execPath, resolve('scripts/release/verify-all.ts')],
+                {
+                    cwd: root,
+                    env: { RELEASE_SOURCE_SHA: source },
+                    stdout: 'pipe',
+                    stderr: 'pipe',
+                }
+            );
+        };
+        expect(run('1.2.3').exitCode).toBe(0);
+        const mismatch = run('1.2.4');
+        expect(mismatch.exitCode).toBe(1);
+        expect(mismatch.stderr.toString()).toContain(
+            'Android bundle provenance mismatch'
+        );
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
