@@ -2,6 +2,13 @@ import Foundation
 
 enum ScheduleAcquisitionTests {
     static func run() async throws {
+        let parser = ISO8601DateFormatter()
+        let midnight = parser.date(from: "2027-01-01T00:05:00+08:00")!
+        let yesterday = TimeSelection(mode: .arrival, date: parser.date(from: "2026-12-31T09:00:00+08:00")!)
+        let rolled = yesterday.rolledForward(at: midnight)
+        expect(rolled.scheduleTime == "09:00" && rolled.mode == .arrival, "preserve selected hour and mode")
+        expect(Formatters.scheduleDate.string(from: rolled.date) == "2027-01-01", "advance expired day in Taipei")
+        expect(rolled.rolledForward(at: midnight) == rolled, "keep valid service dates")
         try await returnsReadyScheduleWithoutRetry()
         try await retriesWarmingForegroundSchedule()
         try await stopsAfterWidgetRetryBudget()
@@ -118,12 +125,6 @@ enum ScheduleAcquisitionTests {
                 liveDataAgeSeconds: 0
             )
         )
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        guard condition() else {
-            fatalError(message)
-        }
     }
 }
 
@@ -242,14 +243,19 @@ extension ScheduleAcquisitionTests {
         expect(priced(5.4, 7.2).price == 36, "short mixed fare")
         expect(priced(2.4, 7.2).price == 34, "single minimum")
         expect(priced(nil, nil).price == 56 && priced(nil, nil).splitFare, "split fare without distances")
+        func checkCardFare(_ expected: Int?, _ message: String) {
+            let rows = plan(incomplete, card: true).trains
+            expect(rows.map(\.id) == ["1100:1020:130", "131"], "missing transfer or direct train: \(message)")
+            expect(rows.allSatisfy { $0.price == expected }, message)
+        }
         for (km, expected) in [(7.2, 22), (50.0, 109), (51.0, 112), (140.6, 372), (164.6, 440)] {
             incomplete.journeyFares = JourneyFares(km: km)
-            expect(plan(incomplete, card: true).trains.allSatisfy { $0.price == expected }, "card tariff at \(km)")
+            checkCardFare(expected, "card tariff at \(km)")
         }
         incomplete.journeyFares = nil
-        expect(plan(incomplete, card: true).trains.allSatisfy { $0.price == nil }, "no invented card fare")
+        checkCardFare(nil, "no invented card fare")
         incomplete.journeyFares = JourneyFares(km: 164.6, express: 123)
-        expect(plan(incomplete, card: true).trains.allSatisfy { $0.price == 123 }, "published fare wins")
+        checkCardFare(123, "published fare wins")
     }
 }
 
@@ -269,6 +275,21 @@ extension ScheduleAcquisitionTests {
             Station(id: "4400", name: "高雄", nameEn: "Kaohsiung", lat: 22.64, lon: 120.3),
             Station(id: "1040", name: "樹林", nameEn: "Shulin", lat: 24.99, lon: 121.42),
         ]
+        let warming = FetchScript(responses: [ScheduleCacheStatus.warming, .hit].map { status in
+            ScheduleResponse(date: original.date, origin: origin, destination: via, trains: [], meta: response(status: status).meta)
+        })
+        let retry = ScheduleAcquisition(fetch: { from, to, date, refresh in
+            if from.id == origin.id {
+                return try await warming.fetch(origin: from, destination: to, date: date, refreshLive: refresh)
+            }
+            return ScheduleResponse(date: original.date, origin: from, destination: to, trains: [], meta: nil)
+        }, sleep: { await warming.recordSleep($0) })
+        let recovered = await retry.withLegacyConnections(original, stations: [via], date: Date())
+        let waits = await warming.sleepValues
+        let refreshes = await warming.refreshLiveValues
+        expect(recovered.connections?.failed == false && waits == [4_000_000_000] && refreshes == [false, false],
+               "only the warming legacy leg retries without a manual refresh")
+
         let calls = LegacyCalls()
         let acquisition = ScheduleAcquisition(fetch: { from, to, _, refresh in
             precondition(!refresh)

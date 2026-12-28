@@ -7,6 +7,7 @@ import {
     hasRecentRouteTimeInterest,
     pruneSnapshots,
     reserveLiveRefreshCall,
+    revalidateSnapshot,
     upsertSnapshot,
 } from './d1';
 import {
@@ -78,21 +79,8 @@ export interface LiveBoardPolicy {
     taipeiHour: number;
 }
 
-function getRoutePruneCutoffDate(date = new Date()) {
-    return getTaipeiDate(
-        new Date(
-            date.getTime() -
-                ROUTE_TIMETABLE_RETENTION_DAYS * 24 * 60 * 60 * 1000
-        )
-    );
-}
-
-function getFullTimetablePruneCutoffDate(date = new Date()) {
-    return getTaipeiDate(
-        new Date(
-            date.getTime() - FULL_TIMETABLE_RETENTION_DAYS * 24 * 60 * 60 * 1000
-        )
-    );
+function pruneCutoff(date: Date, retentionDays: number) {
+    return getTaipeiDate(new Date(date.getTime() - retentionDays * 86400000));
 }
 
 export function getLiveBoardPolicy(date = new Date()): LiveBoardPolicy {
@@ -212,10 +200,10 @@ async function refreshTimetableSnapshot(
     date: string,
     authentication?: Promise<string | null>
 ) {
-    const path =
-        date === getTaipeiDate()
-            ? 'v3/Rail/TRA/DailyTrainTimetable/Today'
-            : `v3/Rail/TRA/DailyTrainTimetable/TrainDate/${date}`;
+    const today = date === getTaipeiDate();
+    const path = today
+        ? 'v3/Rail/TRA/DailyTrainTimetable/Today'
+        : `v3/Rail/TRA/DailyTrainTimetable/TrainDate/${date}`;
     const data = await fetchTDX<TDXTimetableResponse>(env, path, {
         searchParams: {
             $select: 'TrainInfo,StopTimes',
@@ -224,6 +212,12 @@ async function refreshTimetableSnapshot(
         caller: 'daily-timetable-refresh',
         authentication,
     });
+    if (today && date !== getTaipeiDate())
+        throw new TDXServiceError(
+            'invalid-response',
+            null,
+            'Timetable request crossed Taipei midnight.'
+        );
     // One corrupt service must not poison every route derived from this day.
     const timetables = Array.isArray(data.TrainTimetables)
         ? data.TrainTimetables.filter((row) => {
@@ -386,14 +380,12 @@ async function refreshLiveBoardUncached(env: Env) {
         caller: 'live-board-refresh',
     });
 
-    if (response.notModified && previous) {
-        await upsertSnapshot(
-            env,
-            LIVE_BOARD_KEY,
-            previous.data,
-            response.lastModified
-        );
-        return previous.data;
+    if (response.notModified && previous?.last_modified) {
+        await revalidateSnapshot(env, previous);
+        const current = await getLiveBoardSnapshot(env);
+        if (!current)
+            throw new Error('Live board disappeared during revalidation');
+        return current.data;
     }
 
     const liveData =
@@ -656,6 +648,16 @@ export async function getCachedRouteTimetable(
     return resolveRouteTimetable(env, date, origin, dest);
 }
 
+function cachedRoute(
+    snapshot: Snapshot<TDXFullTimetable[]>
+): CachedRouteTimetable {
+    return {
+        timetables: snapshot.data,
+        cacheStatus: 'hit',
+        snapshotFetchedAt: snapshot.fetched_at,
+    };
+}
+
 async function resolveRouteTimetable(
     env: Env,
     date: string,
@@ -688,11 +690,7 @@ async function resolveRouteTimetable(
         routeSnapshot.data.length > 0 &&
         (!source || matches(source))
     ) {
-        return {
-            timetables: routeSnapshot.data,
-            cacheStatus: 'hit',
-            snapshotFetchedAt: routeSnapshot.fetched_at,
-        };
+        return cachedRoute(routeSnapshot);
     }
 
     const dailySnapshot =
@@ -700,11 +698,7 @@ async function resolveRouteTimetable(
         (await getSnapshot<TDXFullTimetable[]>(env, timetableKey(date)));
     if (dailySnapshot && dailySnapshot.data.length > 0) {
         if (routeSnapshot && matches(dailySnapshot)) {
-            return {
-                timetables: routeSnapshot.data,
-                cacheStatus: 'hit',
-                snapshotFetchedAt: routeSnapshot.fetched_at,
-            };
+            return cachedRoute(routeSnapshot);
         }
         return deriveRouteFromDailySnapshot(
             env,
@@ -716,11 +710,7 @@ async function resolveRouteTimetable(
     }
 
     if (routeSnapshot && routeSnapshot.data.length > 0) {
-        return {
-            timetables: routeSnapshot.data,
-            cacheStatus: 'hit',
-            snapshotFetchedAt: routeSnapshot.fetched_at,
-        };
+        return cachedRoute(routeSnapshot);
     }
 
     return {
@@ -759,8 +749,9 @@ export async function getLiveBoard(env: Env) {
 }
 
 export async function refreshDailySnapshots(env: Env) {
-    const today = getTaipeiDate();
-    const tomorrow = getNextTaipeiDate();
+    const now = new Date();
+    const today = getTaipeiDate(now);
+    const tomorrow = getNextTaipeiDate(now);
 
     // Keep pending I/O within this invocation. Only completed tokens are cached.
     const authentication = getAccessToken(env);
@@ -770,8 +761,8 @@ export async function refreshDailySnapshots(env: Env) {
         refreshTimetableSnapshot(env, tomorrow, authentication),
         pruneSnapshots(
             env,
-            getRoutePruneCutoffDate(),
-            getFullTimetablePruneCutoffDate()
+            pruneCutoff(now, ROUTE_TIMETABLE_RETENTION_DAYS),
+            pruneCutoff(now, FULL_TIMETABLE_RETENTION_DAYS)
         ),
     ]);
 

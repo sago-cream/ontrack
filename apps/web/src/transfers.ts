@@ -25,8 +25,14 @@ export function fallbackHubs(
             b = distance(s, dest);
         return a + b + 0.25 * Math.abs(a - b);
     }
+    const seen = new Set([origin.id, dest.id]);
     return stations
-        .filter((s) => hubs.test(s.name.replace('台', '臺')))
+        .filter((s) => {
+            if (seen.has(s.id) || !hubs.test(s.name.replace('台', '臺')))
+                return false;
+            seen.add(s.id);
+            return true;
+        })
         .sort((a, b) => cost(a) - cost(b))
         .slice(0, 3);
 }
@@ -220,7 +226,6 @@ export function compareTrips(
         directs,
         baseline,
         alternatives: [...unique.values()],
-        latest,
         gains,
     };
 }

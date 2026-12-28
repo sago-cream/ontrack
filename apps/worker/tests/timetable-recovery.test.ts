@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from 'bun:test';
+import { expect, setSystemTime, spyOn, test } from 'bun:test';
 
 import worker from '../src/index';
 import {
@@ -663,5 +663,23 @@ test('daily refresh shares one token only within the credential binding and retr
         expect(tokens).toEqual(['first', 'first', 'rotated']);
     } finally {
         upstream.mockRestore();
+    }
+});
+
+test('a Today response crossing Taipei midnight cannot populate the previous date', async () => {
+    const db = database([]);
+    setSystemTime(new Date('2026-12-31T23:59:59+08:00'));
+    const upstream = spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        setSystemTime(new Date('2027-01-01T00:00:01+08:00'));
+        return Response.json({ TrainTimetables: [train] });
+    });
+    try {
+        await expect(refreshTimetable(db.env)).rejects.toThrow('midnight');
+        expect(db.rows.has(timetableKey('2026-12-31'))).toBe(false);
+        await refreshTimetable(db.env);
+        expect(db.rows.has(timetableKey('2027-01-01'))).toBe(true);
+    } finally {
+        upstream.mockRestore();
+        setSystemTime();
     }
 });

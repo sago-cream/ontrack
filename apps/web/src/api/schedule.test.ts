@@ -180,7 +180,7 @@ test('legacy fallback isolates unavailable pairs and reports warming while prese
         const legacy = normalize({ connections: undefined });
         const result = await loadConnections(
             legacy,
-            transferStations.filter((s) =>
+            [...transferStations, ...transferStations].filter((s) =>
                 ['1000', '1020', '1210', '3300'].includes(s.id)
             )
         );

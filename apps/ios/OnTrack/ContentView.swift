@@ -608,17 +608,30 @@ struct ContentView: View {
             .opacity(awaitingFirstSchedule ? 0 : 1)
             .allowsHitTesting(!awaitingFirstSchedule)
             .accessibilityHidden(awaitingFirstSchedule)
-            TrainListView(
-                trains: trains, selectedTrain: selectedTrain, isLoading: isLoadingSchedule || awaitingFirstSchedule,
-                canLoadSchedule: canLoadSchedule, usePlainEmptyState: true,
-                onSelect: selectTrain, expandedTrainNo: expandedTrainNo,
-                stationNames: stationMap.mapValues(\.displayName)
-            )
+            let incomplete = includeTransfers && schedule?.connections?.failed == true
+            if incomplete {
+                Text(isZh ? "部分轉乘資訊暫時無法取得，請稍後再試。" : "Some transfers are unavailable. Try again later.")
+                    .font(OnTrackFont.metadata)
+                    .foregroundStyle(OnTrackTheme.dimText)
+            }
+            if !incomplete || !trains.isEmpty {
+                TrainListView(
+                    trains: trains, selectedTrain: selectedTrain, isLoading: isLoadingSchedule || awaitingFirstSchedule,
+                    canLoadSchedule: canLoadSchedule, usePlainEmptyState: true,
+                    onSelect: selectTrain, expandedTrainNo: expandedTrainNo,
+                    stationNames: stationMap.mapValues(\.displayName)
+                )
+            }
         }
         .padding(.vertical, 1)
     }
 
     private func loadSchedule(refreshLive: Bool = false) async {
+        let current = timeSelection.rolledForward(at: Date())
+        if current != timeSelection {
+            timeSelection = current
+            return // The changed scheduleTaskID starts the corrected request.
+        }
         let id = UUID()
         requestID = id
         let key = scheduleTaskID
@@ -1156,11 +1169,8 @@ private struct TimeSelectorView: View {
     }
 
     private func syncNowIfNeeded() {
-        guard selection.mode == .now else {
-            return
-        }
-
-        selection = .current(mode: .now)
+        let next = selection.mode == .now ? TimeSelection.current() : selection.rolledForward(at: Date())
+        if selection != next { selection = next }
     }
 }
 
@@ -2303,7 +2313,6 @@ private enum TrainPanelLayout {
     static let topRowHeight = OnTrackTheme.space6
     static let bottomRowHeight = OnTrackTheme.space6
     static let rowGap = OnTrackTheme.space1 / 2
-    static let detailColumnWidth = OnTrackTheme.space6 * 4
     static let timeColumnWidth = OnTrackTheme.space6 * 2 + OnTrackTheme.space2
     static let tripSeparatorWidth = OnTrackTheme.space6 * 2 + OnTrackTheme.space5
     static let delayTextOffset = OnTrackTheme.space3 + 2

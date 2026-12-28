@@ -12,6 +12,7 @@ import {
     verify,
     type Platform,
 } from './core';
+import { releaseRecorded } from './record';
 import { smoke } from './smoke';
 import {
     androidBuildNumber,
@@ -240,40 +241,18 @@ switch (operation) {
                     'Existing release tag has different provenance.'
                 );
         }
-        let existing: { targetCommitish: string; isDraft: boolean } | undefined;
-        try {
-            existing = JSON.parse(
-                command([
-                    'gh',
-                    'release',
-                    'view',
-                    tag,
-                    '--json',
-                    'targetCommitish,isDraft',
-                ])
-            );
-        } catch {
-            /* A new delivery has no GitHub Release yet. */
-        }
-        if (existing) {
-            if (existing.isDraft || existing.targetCommitish !== sourceSha)
-                throw new Error(
-                    'Existing GitHub Release has different provenance.'
-                );
-        } else {
+        const notes = publicationNotes(directory);
+        const metadataSha = command(['git', 'rev-parse', 'HEAD']);
+        const body = `Source: ${sourceSha}\nMetadata: ${metadataSha}\n\n${Object.entries(
+            notes
+        )
+            .map(([locale, text]) => `### ${locale}\n\n${text}`)
+            .join(
+                '\n\n'
+            )}\n\nStore submissions may still be awaiting review.\n`;
+        if (!releaseRecorded(tag, sourceSha, body, Boolean(remoteTags))) {
             const notesPath = join(directory, 'release-notes.md');
-            const notes = publicationNotes(directory);
-            const metadataSha = command(['git', 'rev-parse', 'HEAD']);
-            writeFileSync(
-                notesPath,
-                `Source: ${sourceSha}\nMetadata: ${metadataSha}\n\n${Object.entries(
-                    notes
-                )
-                    .map(([locale, text]) => `### ${locale}\n\n${text}`)
-                    .join(
-                        '\n\n'
-                    )}\n\nStore submissions may still be awaiting review.\n`
-            );
+            writeFileSync(notesPath, body);
             command([
                 'gh',
                 'release',

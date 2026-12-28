@@ -261,6 +261,12 @@ export async function submitApple(
             'REJECTED',
             'METADATA_REJECTED',
         ].includes(String(release.attributes.appStoreState));
+    const localizedNotes = Object.fromEntries(
+        Object.entries(notes).map(([locale, text]) => [
+            appleLocale(locale),
+            text,
+        ])
+    );
     if (!editable) {
         if (
             attached?.id === build.id &&
@@ -271,8 +277,22 @@ export async function submitApple(
                 'READY_FOR_SALE',
                 'READY_FOR_DISTRIBUTION',
             ].includes(String(release.attributes.appStoreState))
-        )
+        ) {
+            const submitted = await api.list(
+                `/v1/appStoreVersions/${release.id}/appStoreVersionLocalizations`
+            );
+            if (
+                !submitted.length ||
+                submitted.some(({ attributes }) => {
+                    const text = localizedNotes[String(attributes.locale)];
+                    return !text || attributes.whatsNew !== text;
+                })
+            )
+                throw new Error(
+                    'Submitted App Store notes differ from the reviewed publication.'
+                );
             return;
+        }
         throw new Error(
             'This App Store version is not editable or uses a different build.'
         );
@@ -327,12 +347,6 @@ export async function submitApple(
         );
     const localizations = await api.list(
         `/v1/appStoreVersions/${release.id}/appStoreVersionLocalizations`
-    );
-    const localizedNotes = Object.fromEntries(
-        Object.entries(notes).map(([locale, text]) => [
-            appleLocale(locale),
-            text,
-        ])
     );
     if (!localizations.length)
         throw new Error('Complete the App Store listing before submitting.');
@@ -554,7 +568,11 @@ export async function promotePlay(
     const path = `/edits/${edit.id}`;
     let committed = false;
     try {
-        type Release = { versionCodes?: string[]; status?: string };
+        type Release = {
+            versionCodes?: string[];
+            status?: string;
+            releaseNotes?: { language: string; text: string }[];
+        };
         const source = await api.request(`${path}/tracks/internal`);
         const release = (source.releases as Release[] | undefined)?.find(
             (r) => r.versionCodes?.includes(number) && r.status === 'completed'
@@ -565,13 +583,26 @@ export async function promotePlay(
             );
         const target = await api.request(`${path}/tracks/production`);
         const releases = (target.releases || []) as Release[];
-        if (
-            releases.some(
-                (r) =>
-                    r.versionCodes?.includes(number) && r.status === 'completed'
+        const completed = releases.find(
+            (r) => r.versionCodes?.includes(number) && r.status === 'completed'
+        );
+        if (completed) {
+            const published = completed.releaseNotes ?? [];
+            if (
+                published.length !== Object.keys(notes).length ||
+                Object.entries(notes).some(
+                    ([language, text]) =>
+                        !published.some(
+                            (item) =>
+                                item.language === language && item.text === text
+                        )
+                )
             )
-        )
+                throw new Error(
+                    'Published Play notes differ from the reviewed publication.'
+                );
             return;
+        }
         if (
             releases.some(
                 (r) =>
