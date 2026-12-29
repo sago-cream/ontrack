@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { display, plan, run, upload } from './sync.mjs';
+import { display, plan, readListing, run, upload } from './sync.mjs';
 
 const shot = (id, state = 'COMPLETE') => ({
     id,
@@ -249,4 +249,56 @@ test('complete a partial Apple-created version locale without replacing populate
     attrs.supportUrl = 'https://example.org/custom';
     await run(opts, 'apply', '1.0', call);
     assert.equal(edits.length, 1);
+});
+
+test('smaller iPhone artwork only refreshes populated overrides', async () => {
+    const edits = [];
+    const fallback = fake('PREPARE_FOR_SUBMISSION', edits);
+    const opts = {
+        ...config,
+        locales: {
+            'en-US': {
+                existingScreenshotSets: [1170, 1206, 1284].map(
+                    (width) =>
+                        'assets/screenshots/0.6.0/store/en-US/iPhone-' + width
+                ),
+            },
+        },
+    };
+    const types = ['APP_IPHONE_58', 'APP_IPHONE_61', 'APP_IPHONE_65'];
+    const listing = readListing(opts)[0];
+    assert.deepEqual([...listing.overrides], types);
+    const original = listing.sets.get(types[0]).map((image) => shot(image.md5));
+    let photos = [...original].reverse();
+    const call = async (url, method = 'GET', body) => {
+        if (url.endsWith('/appScreenshotSets'))
+            return {
+                data: types
+                    .slice(0, 2)
+                    .map((type) => ({
+                        id: type,
+                        attributes: { screenshotDisplayType: type },
+                    })),
+            };
+        if (url.endsWith('/appScreenshots')) {
+            if (url.includes('APP_IPHONE_61')) {
+                assert.equal(method, 'GET');
+                return { data: [] };
+            }
+            assert(url.includes('APP_IPHONE_58'));
+            if (method === 'PATCH') {
+                edits.push(url);
+                photos = body.data.map((row) => shot(row.id));
+            }
+            return { data: photos };
+        }
+        return fallback(url, method, body);
+    };
+    await run(opts, 'check', '1.0', call);
+    assert.deepEqual(edits, []);
+    await run(opts, 'apply', '1.0', call);
+    assert.deepEqual(photos, original);
+    assert.deepEqual(edits, [
+        '/v1/appScreenshotSets/APP_IPHONE_58/relationships/appScreenshots',
+    ]);
 });

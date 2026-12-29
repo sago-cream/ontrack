@@ -130,16 +130,20 @@ func route(_ w: CGFloat, _ y: CGFloat, _ drop: CGFloat, _ tint: NSColor) {
   line.stroke()
 }
 
-func poster(_ i: Int, english: Bool, pad: Bool = false) -> String {
-  let output = "store/" + (english ? "en-US" : "zh-Hant") + (pad ? "/iPad/" : "/iPhone/") + names[i]
+func poster(_ i: Int, english: Bool, pad: Bool = false, phoneSize: (Int, Int)? = nil) -> String {
+  let folder = phoneSize.map { "iPhone-\($0.0)" } ?? (pad ? "iPad" : "iPhone")
+  let output = "store/" + (english ? "en-US" : "zh-Hant") + "/" + folder + "/" + names[i]
   let lang = english ? "en" : "zh"
   let source = "source/otstore-" + (pad ? "pad-" : "phone-") + lang + "-"
   let w: CGFloat = pad ? 2064 : 1320
-  let h: CGFloat = pad ? 2752 : 2868
+  let (pixelsWide, pixelsHigh) = phoneSize ?? (pad ? (2064, 2752) : (1320, 2868))
+  let scale = CGFloat(pixelsWide) / w
+  let h = CGFloat(pixelsHigh) / scale
   let mid = w / 2
   let margin: CGFloat = pad ? 140 : 84
   let title = (english ? en : zh)[i]
-  canvas(Int(w), Int(h), output) { _ in
+  canvas(pixelsWide, pixelsHigh, output) { ctx in
+    ctx.scaleBy(x: scale, y: scale)
     let page = CGRect(x: 0, y: 0, width: w, height: h)
     let light = i == 1 || i == 4
     let ink: NSColor = light ? navy : .white
@@ -239,6 +243,13 @@ func poster(_ i: Int, english: Bool, pad: Bool = false) -> String {
   }
   return output
 }
+// Match the Face ID and Dynamic Island sizes that can override the large artwork.
+for size in [(1170, 2532), (1206, 2622), (1284, 2778)] {
+  for english in [false, true] {
+    for i in names.indices { _ = poster(i, english: english, phoneSize: size) }
+  }
+}
+if CommandLine.arguments.contains("--overrides-only") { exit(0) }
 let phones = [false, true].flatMap { english in names.indices.map { poster($0, english: english) } }
 let tablets = [false, true].flatMap { english in
   names.indices.map { poster($0, english: english, pad: true) }
