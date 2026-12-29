@@ -8,6 +8,11 @@
             "screenshots": [
                 "assets/screenshots/0.6.0/store/zh-Hant/iPhone",
                 "assets/screenshots/0.6.0/store/zh-Hant/iPad"
+            ],
+            "existingScreenshotSets": [
+                "assets/screenshots/0.6.0/store/zh-Hant/iPhone-1170",
+                "assets/screenshots/0.6.0/store/zh-Hant/iPhone-1206",
+                "assets/screenshots/0.6.0/store/zh-Hant/iPhone-1284"
             ]
         },
         "en-US": {
@@ -21,6 +26,11 @@
             "screenshots": [
                 "assets/screenshots/0.6.0/store/en-US/iPhone",
                 "assets/screenshots/0.6.0/store/en-US/iPad"
+            ],
+            "existingScreenshotSets": [
+                "assets/screenshots/0.6.0/store/en-US/iPhone-1170",
+                "assets/screenshots/0.6.0/store/en-US/iPhone-1206",
+                "assets/screenshots/0.6.0/store/en-US/iPhone-1284"
             ]
         }
     }

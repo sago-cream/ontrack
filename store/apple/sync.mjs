@@ -93,6 +93,8 @@ export function display(bytes) {
     const type = {
         '1320x2868': 'APP_IPHONE_67',
         '1290x2796': 'APP_IPHONE_67',
+        '1170x2532': 'APP_IPHONE_58',
+        '1206x2622': 'APP_IPHONE_61',
         '1284x2778': 'APP_IPHONE_65',
         '1242x2688': 'APP_IPHONE_65',
         '2064x2752': 'APP_IPAD_PRO_3GEN_129',
@@ -121,7 +123,9 @@ export function readListing(config) {
                 'Invalid description'
             );
         const sets = new Map();
-        for (const dir of input.screenshots ?? []) {
+        const overrides = new Set();
+        const optional = input.existingScreenshotSets ?? [];
+        for (const dir of [...(input.screenshots ?? []), ...optional]) {
             const files = readdirSync(safe(dir))
                 .filter((n) => n.endsWith('.png'))
                 .sort();
@@ -141,6 +145,7 @@ export function readListing(config) {
                 'Duplicate display, mixed sizes or duplicate images'
             );
             sets.set(type, images);
+            if (optional.includes(dir)) overrides.add(type);
         }
         assert(description || sets.size, 'Empty localization');
         console.log(
@@ -160,7 +165,7 @@ export function readListing(config) {
             for (const url of [create.privacyPolicyUrl, create.supportUrl])
                 assert.equal(new URL(url).protocol, 'https:');
         }
-        return { locale, description, sets, create };
+        return { locale, description, sets, create, overrides };
     });
 }
 export async function upload(call, setId, image, send = fetch) {
@@ -375,7 +380,7 @@ export async function run(config, mode, version, call = api) {
         call
     );
     const tasks = [];
-    for (const { locale, description, sets, create } of locales) {
+    for (const { locale, description, sets, create, overrides } of locales) {
         let entry = translations.find((l) => l.attributes.locale === locale);
         if (!entry && create) {
             console.log('Missing version localization', locale);
@@ -415,6 +420,10 @@ export async function run(config, mode, version, call = api) {
                       call
                   )
                 : [];
+            if (overrides.has(type) && !existing.length) {
+                console.log(locale, type, 'use Apple scaling');
+                continue;
+            }
             const change = plan(existing, images);
             console.log(
                 locale,

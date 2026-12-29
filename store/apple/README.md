@@ -22,3 +22,7 @@ The **App Store listing** workflow runs validation without credentials on pull r
 The workflow needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY (raw P8) in the environments named in apple-listing.yml. Restrict environments to main and configure required reviewers for writes. Never put credentials in this directory.
 
 The sync reuses identical assets, uploads replacements first, then removes superseded images only in managed sets and verifies order. If the ten-slot limit prevents staging, it stops. Apple writes are not transactional. After an interruption inspect the draft for pending uploads, run check again, then resume. Other device sizes, locales, release notes, keywords, subtitles and URLs are preserved.
+
+## Device-specific screenshots
+
+Run `swift render.swift --overrides-only` in the screenshot source directory to regenerate the smaller iPhone sets. Review the outputs before merging. Paths in `existingScreenshotSets` refresh only populated display sizes in the editable Apple version. Absent or empty sets keep using Apple's scaled images. The iPhone 16e uses APP_IPHONE_58 (1170×2532), with APP_IPHONE_61 and APP_IPHONE_65 upstream of it.
