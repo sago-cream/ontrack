@@ -451,7 +451,7 @@
                     "$(inherited)",
                     "@executable_path/Frameworks",
                 );
-                MARKETING_VERSION = 0.6.0;
+                MARKETING_VERSION = 0.6.1;
                 ONTRACK_API_ORIGIN = "https://ontrack.hsichen.dev";
                 PRODUCT_BUNDLE_IDENTIFIER = dev.hsichen.ontrack;
                 PROVISIONING_PROFILE_SPECIFIER = "$(ONTRACK_APP_PROFILE)";
@@ -485,7 +485,7 @@
                     "$(inherited)",
                     "@executable_path/Frameworks",
                 );
-                MARKETING_VERSION = 0.6.0;
+                MARKETING_VERSION = 0.6.1;
                 ONTRACK_API_ORIGIN = "https://ontrack.hsichen.dev";
                 PRODUCT_BUNDLE_IDENTIFIER = dev.hsichen.ontrack;
                 PROVISIONING_PROFILE_SPECIFIER = "$(ONTRACK_APP_PROFILE)";
@@ -519,7 +519,7 @@
                     "@executable_path/Frameworks",
                     "@executable_path/../../Frameworks",
                 );
-                MARKETING_VERSION = 0.6.0;
+                MARKETING_VERSION = 0.6.1;
                 PRODUCT_BUNDLE_IDENTIFIER = dev.hsichen.ontrack.widget;
                 PROVISIONING_PROFILE_SPECIFIER = "$(ONTRACK_WIDGET_PROFILE)";
                 PRODUCT_NAME = "$(TARGET_NAME)";
@@ -550,7 +550,7 @@
                     "@executable_path/Frameworks",
                     "@executable_path/../../Frameworks",
                 );
-                MARKETING_VERSION = 0.6.0;
+                MARKETING_VERSION = 0.6.1;
                 PRODUCT_BUNDLE_IDENTIFIER = dev.hsichen.ontrack.widget;
                 PROVISIONING_PROFILE_SPECIFIER = "$(ONTRACK_WIDGET_PROFILE)";
                 PRODUCT_NAME = "$(TARGET_NAME)";

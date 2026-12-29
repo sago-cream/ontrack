@@ -1,2 +1,3 @@
-- OnTrack now finds faster routes with a transfer.
-- Text is easier to read across all themes.
+- Fixed searches around midnight that could show trains for the wrong date.
+- Removed duplicate transfer results.
+- Widgets keep the timetable available offline and hide outdated delay information.
