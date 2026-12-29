@@ -1,2 +1,14 @@
-- 新增轉乘行程，自動尋找更快的搭乘方式。
-- 改善各主題的文字辨識度。
+- TODO: translate fix(store): refresh stale iPhone screenshot overrides without creating new sets (#118)
+- TODO: translate fix(worker): reject ambiguous timetable responses across Taipei midnight (#115)
+- TODO: translate fix(schedule): distinguish unavailable transfers from an empty timetable (#112)
+- TODO: translate fix(schedule): recover warming fallback legs and deduplicate interchanges (#110)
+- TODO: translate fix(worker): guard live board revalidation against newer snapshots (#103)
+- TODO: translate fix(schedule): keep fixed search times aligned across Taipei midnight (#106)
+- TODO: translate fix(ios): preserve offline widget schedules without extending live predictions (#105)
+- TODO: translate fix(worker): share authentication within each daily refresh (#104)
+- TODO: translate fix(ios): replan direct and connecting trains at prediction expiry (#102)
+- TODO: translate fix(android): recheck widget predictions at display and share time (#101)
+- TODO: translate fix(web): expire live predictions before ranking and sharing journeys (#100)
+- TODO: translate fix(web): commit the time shown on the selection wheels (#99)
+- TODO: translate fix(web): protect fresh schedules from offline cache failures (#96)
+- TODO: translate fix(worker): use one timetable version for direct and transfer results (#95)

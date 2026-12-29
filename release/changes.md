@@ -1,57 +1,30 @@
-Changes since 0.5.3 (d28d8ef3628626ef237a9866ffdc50d07189a5d5)
+Changes since 0.6.0 (7059e3f3b4a0734cffdc42f9e862341224ac52b0)
 
-- ci: keep release preparation separate from application changes (#84)
-- fix(sharing): use saved formats for transfer arrivals (#83)
-- fix(settings): group travel preferences and align transfer time (#82)
-- fix(ui): remove the transfer results subtitle (#81)
-- fix(ios): explain supporter benefits before purchase
-- fix(ios): label the minimum transfer time in settings
-- fix(ui): increase train and delay contrast across all five themes
-- fix(ui): restore journey heading typography and remove redundant fare labels
-- fix(ci): isolate Android 16 showcase tests from background network sync (#77)
-- fix(worker): schedule live refreshes using Taipei activity windows (#71)
-- fix(release): use the newly built artifact in combined release commands (#70)
-- fix(worker): preserve the station catalog on empty responses (#72)
-- perf(worker): reuse daily snapshots for route prewarming (#68)
-- fix(web): preserve unknown fields in shared train messages (#73)
-- fix(ios): expose one accessible share summary and test transfer snapshots
-- fix(web): deselect journeys on blank-space taps in mobile WebKit
-- fix(ios): expand transfer switch hit area and align Lucide timeline markers
-- test(transfers): compare Swift and web results on shared seeded schedules
-- feat(ios): integrate expandable transfer journeys, sharing and filter settings
-- feat(ios): recover limited transfer options from legacy station pairs
-- fix(web): align tied transfers and missing adult prices with iOS
-- fix(ios): preserve selected transfer details in widget snapshots
-- feat(ios): rank eligible transfer journeys and calculate through fares
-- fix(web): prevent clipped journey details and stale sharing after refresh failures
-- fix(worker): preserve direct schedules when transfer and fare sources fail
-- fix(web): isolate malformed transfer data and share pending response reads
-- feat(web): align total fare with departure and remove expanded footer
-- feat(ios): request optional connections and add transfer QA fixtures
-- fix(web): align transfer stops and use Lucide icons throughout the itinerary
-- feat(web): toggle transfer details without clearing the selected journey
-- feat(trains): show train destinations on direct journey cards
-- feat(web): show train destinations and transfer station on collapsed cards
-- fix(web): simplify transfer timeline and fare labels
-- feat(web): use the expandable timeline for selected transfers
-- feat(transfers): preserve termini and intermediate stops from cached schedules
-- docs: estimate TDX usage and plan shared transfer data caching
-- feat(web): compare three expandable transfer layouts in the app showcase
-- fix(web): distinguish mixed and split tickets from through EasyCard fares
-- feat(worker): expose journey mileage and adult card fares from TDX
-- feat(web): clear journey selection on outside clicks and prompt before sharing
-- feat(web): expand only the selected transfer into a two-leg itinerary
-- refactor(web): render transfers as a train card variant with a changeover row
-- feat(web): show transfer fares and boarding times, move minimum wait to settings
-- feat(web): rank and share transfer journeys in the main train list
-- feat(web): open interactive transfer scenarios from showcase links
-- feat(web): find faster connections automatically and compare direct expresses
-- feat(worker): return shared transfer stops on schedule requests
-- test(prototype): cover mixed and fully cancelled train fixtures (#76)
-- feat(web): integrate five transfer views with route search and live schedules
-- feat(prototypes): compare five interactive Taiwan Rail transfer flows
-- refactor: remove unused client views, styles and launcher templates (#69)
-- test(release): require HTTP rejection and cover deploy rollback (#74)
-- test: trim duplicate scenarios and compile iOS domain tests once (#67)
-- fix(release): publish final notes with the tested candidate (#66)
-- fix(release): accept completed TestFlight assignments (#65)
+- fix(store): refresh stale iPhone screenshot overrides without creating new sets (#118)
+- docs(ios): restore the original Traditional Chinese App Store description (#117)
+- fix(release): rebuild once on a confirmed duplicate iOS build number (#109)
+- refactor(schedule): centralize cache hits and remove unused display fields (#116)
+- fix(worker): reject ambiguous timetable responses across Taipei midnight (#115)
+- test(release): reject mismatched mobile versions in sealed artifacts (#114)
+- fix(schedule): distinguish unavailable transfers from an empty timetable (#112)
+- test(ios): require both journeys in every card fare assertion (#113)
+- fix(schedule): recover warming fallback legs and deduplicate interchanges (#110)
+- fix(release): compare submitted store notes before completing retries (#111)
+- fix(release): verify publication metadata on GitHub retries (#108)
+- fix(worker): guard live board revalidation against newer snapshots (#103)
+- fix(release): reject Worker retries behind the active revision (#107)
+- fix(schedule): keep fixed search times aligned across Taipei midnight (#106)
+- fix(ios): preserve offline widget schedules without extending live predictions (#105)
+- fix(worker): share authentication within each daily refresh (#104)
+- fix(ios): replan direct and connecting trains at prediction expiry (#102)
+- fix(android): recheck widget predictions at display and share time (#101)
+- fix(web): expire live predictions before ranking and sharing journeys (#100)
+- fix(web): commit the time shown on the selection wheels (#99)
+- fix(release): protect newer store selections on distribution retries (#98)
+- fix(release): validate each app and widget marketing version (#97)
+- fix(web): protect fresh schedules from offline cache failures (#96)
+- fix(worker): use one timetable version for direct and transfer results (#95)
+- fix(release): fill blank review fields on Apple-created localizations (#94)
+- fix(release): prepare missing English App Store draft localizations (#93)
+- docs(ios): show the full app and compare arrivals in 0.6.0 store screenshots (#92)
+- docs(release): shorten 0.6.0 notes to transfers and readability (#88)
