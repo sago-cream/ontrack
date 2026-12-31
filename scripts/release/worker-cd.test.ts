@@ -1,8 +1,23 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from 'bun:test';
 
 import { deploymentTransaction } from './worker';
-import { archive, trustedRun, validateTarget, workerAction } from './worker-cd';
+import {
+    archive,
+    pendingWorkerChanges,
+    trustedRun,
+    validateTarget,
+    workerAction,
+} from './worker-cd';
 
 const repo = 'owner/ontrack';
 const active = 'a'.repeat(40),
@@ -104,4 +119,40 @@ test('CD shares production serialization without publication or mobile permissio
     expect(cd).not.toMatch(
         /: write|submit-ios|promote-android|testflight|ASC_|PLAY_SERVICE/
     );
+});
+
+test('a docs push picks up a superseded Worker change only while it is pending', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'ontrack-worker-cd-'));
+    const run = ([program, ...args]: string[]) =>
+        execFileSync(program, args, { cwd, encoding: 'utf8' }).trim();
+    const commit = (path: string, content: string) => {
+        writeFileSync(join(cwd, path), content);
+        run(['git', 'add', path]);
+        run([
+            'git',
+            '-c',
+            'user.name=Fixture',
+            '-c',
+            'user.email=test@example.org',
+            'commit',
+            '--no-gpg-sign',
+            '-qm',
+            content,
+        ]);
+        return run(['git', 'rev-parse', 'HEAD']);
+    };
+    try {
+        run(['git', 'init', '-q']);
+        mkdirSync(join(cwd, 'apps/worker/src'), { recursive: true });
+        const original = commit('apps/worker/src/index.ts', 'original');
+        const worker = commit('apps/worker/src/index.ts', 'changed');
+        const docs = commit('README.md', 'docs');
+        expect(pendingWorkerChanges(original, docs, run)).toBe(true);
+        expect(pendingWorkerChanges(worker, docs, run)).toBe(false);
+        const reverted = commit('apps/worker/src/index.ts', 'original');
+        expect(pendingWorkerChanges(original, reverted, run)).toBe(false);
+        expect(() => pendingWorkerChanges(docs, worker, run)).toThrow();
+    } finally {
+        rmSync(cwd, { recursive: true, force: true });
+    }
 });

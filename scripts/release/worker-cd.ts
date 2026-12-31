@@ -76,21 +76,29 @@ export function archive(run: Run, sha: string, repo: string) {
         return `worker-cd-${run.id}-*`;
 }
 
-async function plan() {
-    const sha = command(['git', 'rev-parse', 'HEAD']);
-    if (
-        process.env.GITHUB_EVENT_NAME === 'workflow_run' &&
-        !command([
+// A later push can supersede the checks for a Worker change. Compare the
+// complete pending range even if the newest commit only changed documentation.
+export function pendingWorkerChanges(
+    active: string,
+    sha: string,
+    run = command
+) {
+    run(['git', 'merge-base', '--is-ancestor', active, sha]);
+    return Boolean(
+        run([
             'git',
             'diff',
             '--name-only',
-            'HEAD^',
-            'HEAD',
+            active,
+            sha,
             '--',
             'apps/worker/src',
         ])
-    )
-        return;
+    );
+}
+
+async function plan() {
+    const sha = command(['git', 'rev-parse', 'HEAD']);
     checkedMain(sha);
     const response = await fetch(config.origin + '/api/version', {
         redirect: 'error',
@@ -100,18 +108,7 @@ async function plan() {
     if (!response.ok || !/^[a-f0-9]{40}$/.test(active))
         throw new Error('Unknown production revision.');
     if (active === sha) return smoke(sha);
-    command(['git', 'merge-base', '--is-ancestor', active, sha]);
-    if (
-        !command([
-            'git',
-            'diff',
-            '--name-only',
-            active,
-            sha,
-            '--',
-            'apps/worker/src',
-        ])
-    ) {
+    if (!pendingWorkerChanges(active, sha)) {
         console.log('No pending Worker changes.');
         return;
     }
