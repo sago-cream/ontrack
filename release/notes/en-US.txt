@@ -1,3 +1,1 @@
-- Fixed searches around midnight that could show trains for the wrong date.
-- Removed duplicate transfer results.
-- Widgets keep the timetable available offline and hide outdated delay information.
+TODO: write en-US release notes
