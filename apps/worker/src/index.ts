@@ -551,7 +551,11 @@ async function handleSchedule(
     ) {
         try {
             // The national snapshot may have changed since the route cache hit.
-            const daily = await ensureTimetableSnapshot(env, queryDate);
+            const daily = await ensureTimetableSnapshot(
+                env,
+                queryDate,
+                routeResult.dailySnapshot
+            );
             connections = connectionTrains(daily.data, origin, dest, delayMap);
             direct = filterRouteTimetables(daily.data, origin, dest);
             scheduleSnapshotFetchedAt = daily.fetched_at;
