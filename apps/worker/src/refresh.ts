@@ -71,6 +71,7 @@ export interface CachedRouteTimetable {
     timetables: TDXFullTimetable[];
     cacheStatus: ScheduleCacheStatus;
     snapshotFetchedAt: string | null;
+    dailySnapshot?: Snapshot<TDXFullTimetable[]>;
 }
 
 export interface LiveBoardPolicy {
@@ -591,11 +592,27 @@ export async function ensureTimetable(env: Env, date: string) {
     return (await ensureTimetableSnapshot(env, date)).data;
 }
 
-export async function ensureTimetableSnapshot(env: Env, date: string) {
-    const snapshot = await getSnapshot<TDXFullTimetable[]>(
-        env,
-        timetableKey(date)
-    );
+export async function ensureTimetableSnapshot(
+    env: Env,
+    date: string,
+    previous?: Snapshot<TDXFullTimetable[]>
+) {
+    // Route derivation may already have loaded the national timetable.
+    // Only a unique source version can establish that it is still current.
+    const key = timetableKey(date);
+    if (
+        previous?.key === key &&
+        previous.last_modified &&
+        previous.data.length
+    ) {
+        const current = await getSnapshotVersion(env, key);
+        if (
+            current?.last_modified === previous.last_modified &&
+            current.fetched_at === previous.fetched_at
+        )
+            return previous;
+    }
+    const snapshot = await getSnapshot<TDXFullTimetable[]>(env, key);
     if (snapshot && snapshot.data.length > 0) {
         return snapshot;
     }
@@ -635,6 +652,7 @@ async function deriveRouteFromDailySnapshot(
     return {
         timetables,
         cacheStatus: 'derived',
+        dailySnapshot: snapshot,
         snapshotFetchedAt: snapshot.fetched_at,
     };
 }
@@ -698,7 +716,7 @@ async function resolveRouteTimetable(
         (await getSnapshot<TDXFullTimetable[]>(env, timetableKey(date)));
     if (dailySnapshot && dailySnapshot.data.length > 0) {
         if (routeSnapshot && matches(dailySnapshot)) {
-            return cachedRoute(routeSnapshot);
+            return { ...cachedRoute(routeSnapshot), dailySnapshot };
         }
         return deriveRouteFromDailySnapshot(
             env,

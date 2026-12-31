@@ -56,6 +56,7 @@ function database(
 ) {
     const rows = new Map(initialRows.map((value) => [value.key, value]));
     const reads: string[] = [];
+    const payloadReads: string[] = [];
     let writes = 0;
     const db = {
         prepare(query: string) {
@@ -77,6 +78,8 @@ function database(
                             };
                         },
                         async first() {
+                            if (query.includes('storage_kind'))
+                                payloadReads.push(String(args[0]));
                             reads.push(String(args[0]));
                             return rows.get(String(args[0])) ?? null;
                         },
@@ -97,7 +100,13 @@ function database(
             }
         },
     } as unknown as D1Database;
-    return { env: { DB: db } as Env, rows, reads, writes: () => writes };
+    return {
+        env: { DB: db } as Env,
+        rows,
+        reads,
+        payloadReads,
+        writes: () => writes,
+    };
 }
 
 test('an empty or unusable station response cannot overwrite the catalog', async () => {
@@ -533,8 +542,65 @@ test('retries a chunked timetable replaced between header and chunk reads', asyn
     ).toBe('1234');
 });
 
-for (const outcome of ['replaced', 'unavailable']) {
-    test(`transfer request when the national read is ${outcome} after a route hit`, async () => {
+for (const routeState of ['missing', 'empty', 'legacy']) {
+    test(`transfer payload reads for a ${routeState} route`, async () => {
+        const day = getNextTaipeiDate();
+        const time = new Date().toISOString();
+        const key = timetableKey(day);
+        const empty = routeState === 'empty';
+        const legacy = routeState === 'legacy';
+        const source = empty
+            ? { ...train, StopTimes: [...train.StopTimes].reverse() }
+            : train;
+        const db = database([
+            row(
+                'stations',
+                [
+                    { id: '1210', name: '新竹' },
+                    { id: '1000', name: '臺北' },
+                ],
+                time
+            ),
+            { ...row(key, [source], time), last_modified: legacy ? null : 'A' },
+            row(routeFareKey('1210', '1000'), [], time),
+            ...(empty
+                ? [
+                      {
+                          ...row(
+                              routeTimetableKey(day, '1210', '1000'),
+                              [],
+                              time
+                          ),
+                          last_modified: 'A',
+                      },
+                  ]
+                : []),
+        ]);
+        const response = await worker.fetch(
+            new Request(
+                `https://ontrack.test/api/schedule?origin=1210&dest=1000&date=${day}&connections=1`
+            ),
+            db.env,
+            { waitUntil() {}, passThroughOnException() {}, props: undefined }
+        );
+        expect(await response.json()).toMatchObject({
+            trains: empty ? [] : [{ trainNo: '1234' }],
+            connections: { first: [], second: [] },
+            meta: { scheduleCacheStatus: empty ? 'hit' : 'derived' },
+        });
+        expect(db.reads.filter((k) => k === key)).toHaveLength(3);
+        expect(db.payloadReads.filter((k) => k === key)).toHaveLength(
+            legacy ? 2 : 1
+        );
+    });
+}
+
+for (const outcome of [
+    'replaced',
+    'unavailable',
+    'replaced after derivation',
+]) {
+    test(`transfer request when the national read is ${outcome}`, async () => {
         const day = getNextTaipeiDate();
         const time = new Date().toISOString();
         const route = row(
@@ -558,11 +624,15 @@ for (const outcome of ['replaced', 'unavailable']) {
             source,
             row(routeFareKey('1210', '1000'), [], time),
         ]);
+        const derived = outcome === 'replaced after derivation';
+        if (derived) db.rows.delete(route.key);
         const read = db.rows.get.bind(db.rows);
         let reads = 0;
-        const newer = new Date(Date.parse(time) + 1000).toISOString();
+        const newer = derived
+            ? time
+            : new Date(Date.parse(time) + 1000).toISOString();
         db.rows.get = (key) => {
-            if (key === source.key && ++reads === 2) {
+            if (key === source.key && ++reads === (derived ? 3 : 2)) {
                 if (outcome === 'unavailable')
                     throw new Error('D1 read failed');
                 const via = { ...train.StopTimes[0], StationID: '1020' };
@@ -605,7 +675,7 @@ for (const outcome of ['replaced', 'unavailable']) {
                 }
             );
             expect(response.status).toBe(200);
-            expect(reads).toBe(2);
+            expect(reads).toBe(derived ? 4 : 2);
             expect(upstream).not.toHaveBeenCalled();
             const failed = outcome === 'unavailable';
             expect(await response.json()).toMatchObject({
