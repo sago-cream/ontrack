@@ -52,7 +52,8 @@ function row(key: string, data: unknown, fetchedAt: string) {
 
 function database(
     initialRows: ReturnType<typeof row>[],
-    beforePrewarm?: () => Promise<void>
+    beforePrewarm?: () => Promise<void>,
+    beforeRouteWrite?: () => void
 ) {
     const rows = new Map(initialRows.map((value) => [value.key, value]));
     const reads: string[] = [];
@@ -90,6 +91,8 @@ function database(
         async batch(statements: { query: string; args: unknown[] }[]) {
             for (const { query, args } of statements) {
                 if (query.includes('insert into tdx_snapshots')) {
+                    if (String(args[0]).startsWith('daily-timetable-od:'))
+                        beforeRouteWrite?.();
                     writes++;
                     rows.set(String(args[0]), {
                         ...row(String(args[0]), [], String(args[3])),
@@ -751,5 +754,125 @@ test('a Today response crossing Taipei midnight cannot populate the previous dat
     } finally {
         upstream.mockRestore();
         setSystemTime();
+    }
+});
+
+test('transfer reuse matches full rereads when route writes cross Taipei midnight', async () => {
+    const before = '2026-12-31T23:59:59+08:00';
+    const after = '2027-01-01T00:00:01+08:00';
+    const day = '2026-12-31';
+    const key = timetableKey(day);
+    const stationRows = ['1210', '1000'].map((id) => ({ id, name: id }));
+    const upstream = spyOn(globalThis, 'fetch').mockRejectedValue(
+        new Error('offline')
+    );
+    async function compare(
+        closed: boolean,
+        cancelled: boolean,
+        delay: number,
+        replaced: boolean
+    ) {
+        async function request(version: string | null) {
+            setSystemTime(new Date(before));
+            const [start, end] = train.StopTimes.map((stop) => ({
+                ...stop,
+                SuspendedFlag: 0,
+            }));
+            const via = {
+                ...start,
+                StationID: '1020',
+                ArrivalTime: '10:40',
+                DepartureTime: '10:50',
+                SuspendedFlag: Number(closed),
+            };
+            const direct = {
+                StopTimes: [start, end],
+                TrainInfo: {
+                    ...train.TrainInfo,
+                    SuspendedFlag: Number(cancelled),
+                },
+            };
+            const first = {
+                TrainInfo: { ...train.TrainInfo, TrainNo: '101' },
+                StopTimes: [start, via],
+            };
+            const second = {
+                TrainInfo: { ...train.TrainInfo, TrainNo: '102' },
+                StopTimes: [via, end],
+            };
+            const source = {
+                ...row(key, [direct, first, second], before),
+                last_modified: version,
+            };
+            const db = database(
+                [
+                    row('stations', stationRows, before),
+                    row(
+                        'train-live-board',
+                        { delays: { 1234: 15, 101: delay } },
+                        before
+                    ),
+                    row(routeFareKey('1210', '1000'), [], before),
+                    source,
+                    row(timetableKey('2027-01-01'), [second], after),
+                ],
+                undefined,
+                () => {
+                    setSystemTime(new Date(after));
+                    // A partial replacement drops the outbound leg at the same timestamp.
+                    if (replaced)
+                        db.rows.set(key, {
+                            ...row(key, [direct, first], before),
+                            last_modified: 'B',
+                        });
+                }
+            );
+            const response = await worker.fetch(
+                new Request(
+                    `https://ontrack.test/api/schedule?origin=1210&dest=1000&date=${day}&connections=1`
+                ),
+                db.env,
+                {
+                    waitUntil() {},
+                    passThroughOnException() {},
+                    props: undefined,
+                }
+            );
+            expect(response.status).toBe(200);
+            expect(getTaipeiDate()).toBe('2027-01-01');
+            return response.json();
+        }
+
+        // Unversioned snapshots force an independent payload read.
+        const reference = await request(null);
+        const actual = await request('A');
+        expect(actual).toEqual(reference);
+        expect(actual).toMatchObject({
+            date: day,
+            trains: [
+                {
+                    trainNo: '1234',
+                    status: cancelled ? 'cancelled' : 'delayed',
+                },
+            ],
+            connections:
+                closed || replaced
+                    ? { first: [], second: [] }
+                    : {
+                          first: [{ trainNo: '101', delay }],
+                          second: [{ trainNo: '102' }],
+                      },
+        });
+    }
+    try {
+        for (const closed of [false, true])
+            for (const cancelled of [false, true])
+                for (const delay of [5, 6])
+                    for (const replaced of [false, true])
+                        await compare(closed, cancelled, delay, replaced);
+        expect(upstream).not.toHaveBeenCalled();
+    } finally {
+        setSystemTime();
+        upstream.mockRestore();
     }
 });
