@@ -1,9 +1,9 @@
 {
     "schemaVersion": 1,
-    "version": "0.6.1",
-    "previousVersion": "0.6.0",
-    "previousSha": "7059e3f3b4a0734cffdc42f9e862341224ac52b0",
-    "changesThroughSha": "c2c001d902aa49c9bfcb9c95df9cbb0f4fec264c",
+    "version": "0.6.2",
+    "previousVersion": "0.6.1",
+    "previousSha": "8854865fbf5cb13d8862549e2ce82f1ae45d9ce0",
+    "changesThroughSha": "8273679f6f229739c7fd1d1310932928ef6d1749",
     "platforms": [
         "worker",
         "ios"
