@@ -182,6 +182,9 @@ switch (operation) {
         );
         break;
     }
+    case 'deploy-worker-only':
+        await deployWorker(directory, sourceSha, required('EXPECTED_ACTIVE'));
+        break;
     case 'deploy-worker':
         await deployWorker(directory, sourceSha);
         break;

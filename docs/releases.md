@@ -3,6 +3,28 @@
 The release path is **review preparation PR → test the distributed candidate → approve publication**.
 Builds, uploads, version allocation, metadata, deployment checks and release notes run in GitHub Actions.
 
+## Worker-only deployment
+
+After successful main push App checks, Worker CD compares `apps/worker/src` on
+checked main with the active production SHA. A docs push that supersedes a Worker
+push still picks up the pending change. An empty diff skips packaging and deployment.
+For a missed push or retry, dispatch **Worker CD** on main without
+inputs. It checks the current main SHA and its push checks again before deployment.
+An already active revision only runs smoke checks. A newer main or a changed active
+revision during approval requires a fresh dispatch.
+
+Approve the **Production** job after reviewing the source and active SHA. It shares
+the release lock and credentials with publication. The job deploys the sealed Worker
+with the active version’s archived web assets to ontrack.hsichen.dev. It retains
+the existing binding checks, smoke tests and automatic rollback. Both Release
+candidate and Worker CD retain each sealed archive for 90 days from upload.
+No-op runs do not renew retention. If the active SHA has no unexpired verified
+archive, deployment stops. A normal release can supply a fresh archive.
+No store jobs, migrations, release tags or mobile uploads run through Worker CD.
+
+Publication still rejects a sealed candidate older than the live Worker before
+store submission. Prepare a newer candidate if a Worker deployment overtakes one.
+
 ## Normal release
 
 1. Main pushes open or update **Release preparation**, a PR on `chore/next-release`.

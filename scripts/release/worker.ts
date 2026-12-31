@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { command, verify } from './core';
 import { smoke } from './smoke';
 import { required } from './stores';
+import { checkedMain, validateTarget, workerAction } from './worker-cd';
 
 interface Binding {
     name: string;
@@ -62,7 +63,11 @@ export function assertWorkerOrder(
         );
 }
 
-export async function deployWorker(directory: string, sourceSha: string) {
+export async function deployWorker(
+    directory: string,
+    sourceSha: string,
+    expectedActive?: string
+) {
     verify(directory, 'worker', sourceSha);
     const cfg = JSON.parse(required('WORKER_PRODUCTION_CONFIG'));
     if (
@@ -76,6 +81,7 @@ export async function deployWorker(directory: string, sourceSha: string) {
         throw new Error(
             'Production config must be complete, strict JSON with the existing routes and D1 binding.'
         );
+    if (expectedActive !== undefined) validateTarget(cfg);
     const token = required('CLOUDFLARE_API_TOKEN');
     const api = async <T>(path: string): Promise<T> => {
         let response: Response;
@@ -116,6 +122,15 @@ export async function deployWorker(directory: string, sourceSha: string) {
             '.status',
         ])
     );
+    if (expectedActive !== undefined) {
+        checkedMain(sourceSha);
+        if (
+            workerAction(priorBindings, sourceSha, expectedActive) === 'verify'
+        ) {
+            console.log('Source already active. Verifying without deployment.');
+            return smoke(sourceSha);
+        }
+    }
     const priorSecrets = await api<{ name: string }[]>('/secrets');
     for (const binding of priorBindings) {
         if (['plain_text', 'json', 'secret_text'].includes(binding.type))
@@ -176,6 +191,20 @@ export async function deployWorker(directory: string, sourceSha: string) {
             async (operation) => {
                 if (operation === 'dry-run') {
                     run(['deploy', '--dry-run', '--no-bundle']);
+                    if (expectedActive !== undefined) {
+                        checkedMain(sourceSha);
+                        const settings = await api<{ bindings: Binding[] }>(
+                            '/settings'
+                        );
+                        if (
+                            workerAction(
+                                settings.bindings,
+                                sourceSha,
+                                expectedActive
+                            ) !== 'deploy'
+                        )
+                            throw new Error('Worker changed during dry run.');
+                    }
                     const active = (
                         await api<{ deployments: Deployment[] }>('/deployments')
                     ).deployments[0]?.versions;
